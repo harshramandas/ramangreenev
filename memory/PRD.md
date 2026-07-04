@@ -39,3 +39,12 @@ Landing page for Raman Green EV Pvt Ltd to display EV models and grow brand visi
 - P2: Test-ride booking calendar
 - P2: Multi-language (Bengali + Hindi) toggle
 - P2: SEO metadata + Open Graph tags + sitemap
+
+## Iteration 2 (2026-12-04)
+- Added `/admin` page (React) with passcode gate → lists inquiries, stats cards, search, detail modal with mailto/tel reply
+- Added backend `/api/admin/inquiries` guarded by `Authorization: Bearer <ADMIN_PASSCODE>` header (env-based passcode `ramangreen2026`)
+- Added full SEO + Open Graph + Twitter card meta tags + Organization JSON-LD structured data to `frontend/public/index.html`
+- Verified admin flows manually via screenshot (login → dashboard with 6 inquiries → detail modal → mailto action)
+
+## Admin credentials
+- Passcode: `ramangreen2026` (stored in `/app/backend/.env` as `ADMIN_PASSCODE`, tracked in `/app/memory/test_credentials.md`)

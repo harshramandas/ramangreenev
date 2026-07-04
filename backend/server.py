@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -113,6 +113,35 @@ async def create_contact_inquiry(payload: ContactInquiryCreate):
 @api_router.get("/contact", response_model=List[ContactInquiry])
 async def list_contact_inquiries(limit: int = 100):
     limit = max(1, min(limit, 500))
+    items = await db.contact_inquiries.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+    for it in items:
+        if isinstance(it.get('created_at'), str):
+            it['created_at'] = datetime.fromisoformat(it['created_at'])
+    return items
+
+
+# ---------- Admin ----------
+ADMIN_PASSCODE = os.environ.get("ADMIN_PASSCODE", "")
+
+
+async def require_admin(authorization: Optional[str] = Header(default=None)):
+    if not ADMIN_PASSCODE:
+        raise HTTPException(status_code=503, detail="Admin passcode not configured")
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Missing bearer token")
+    token = authorization.split(" ", 1)[1].strip()
+    if token != ADMIN_PASSCODE:
+        raise HTTPException(status_code=401, detail="Invalid passcode")
+    return True
+
+
+@api_router.get(
+    "/admin/inquiries",
+    response_model=List[ContactInquiry],
+    dependencies=[Depends(require_admin)],
+)
+async def admin_list_inquiries(limit: int = 500):
+    limit = max(1, min(limit, 1000))
     items = await db.contact_inquiries.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
     for it in items:
         if isinstance(it.get('created_at'), str):
