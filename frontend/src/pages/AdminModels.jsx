@@ -19,6 +19,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AdminNav from "@/components/admin/AdminNav";
 import AdminLogin from "@/components/admin/AdminLogin";
+import RichTextEditor from "@/components/admin/RichTextEditor";
+import ImageInput from "@/components/admin/ImageInput";
 import { adminApi, getAdminKey, clearAdminKey } from "@/lib/adminApi";
 
 const EMPTY_MODEL = {
@@ -27,6 +29,7 @@ const EMPTY_MODEL = {
   tint: "#064E3B",
   accent: "#6ee7b7",
   image_url: "",
+  specs_html: "",
   active: true,
 };
 
@@ -102,22 +105,22 @@ function ModelForm({ initial, onCancel, onSave, saving }) {
       </div>
 
       <div>
-        <Label htmlFor="m-img" className="text-[#022C22] mb-2 block">
-          Image URL
-        </Label>
-        <Input
-          id="m-img"
-          data-testid="admin-model-image-input"
+        <Label className="text-[#022C22] mb-2 block">Image</Label>
+        <ImageInput
           value={form.image_url}
-          onChange={set("image_url")}
-          placeholder="https://... (paste an image URL)"
-          required
-          className="h-11 rounded-xl border-emerald-900/10 bg-[#F8FAFC]"
+          onChange={(v) => setForm((s) => ({ ...s, image_url: v }))}
         />
-        <p className="text-[11px] text-[#475569] mt-1">
-          Tip: upload your photo to any image host (imgur, Cloudinary, Unsplash,
-          your own CDN) and paste the direct link here.
-        </p>
+      </div>
+
+      <div>
+        <Label className="text-[#022C22] mb-2 block">
+          Specs (rich text — appears on the model detail page)
+        </Label>
+        <RichTextEditor
+          value={form.specs_html || ""}
+          onChange={(html) => setForm((s) => ({ ...s, specs_html: html }))}
+          placeholder="Add specs: range, motor, battery, top speed, warranty, features..."
+        />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

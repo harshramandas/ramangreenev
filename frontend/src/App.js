@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import Landing from "@/pages/Landing";
 import Admin from "@/pages/Admin";
 import AdminModels from "@/pages/AdminModels";
+import ModelDetail from "@/pages/ModelDetail";
 
 function App() {
   return (
@@ -11,6 +12,7 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Landing />} />
+          <Route path="/models/:id" element={<ModelDetail />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/admin/models" element={<AdminModels />} />
         </Routes>

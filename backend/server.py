@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Query, Request
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Query, Request, UploadFile, File
 from fastapi.responses import StreamingResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -9,8 +9,10 @@ from motor.motor_asyncio import AsyncIOMotorClient
 import os
 import io
 import csv
+import uuid as uuid_lib
 import logging
 import re
+import bleach
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 from typing import List, Optional, Literal
@@ -101,6 +103,7 @@ class VehicleModelBase(BaseModel):
     accent: str = Field(pattern=r"^#[0-9a-fA-F]{3,8}$")
     image_url: str = Field(min_length=4, max_length=1500)
     active: bool = True
+    specs_html: Optional[str] = Field(default="", max_length=50000)
 
 
 class VehicleModelCreate(VehicleModelBase):
@@ -114,6 +117,7 @@ class VehicleModelUpdate(BaseModel):
     accent: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{3,8}$")
     image_url: Optional[str] = Field(default=None, min_length=4, max_length=1500)
     active: Optional[bool] = None
+    specs_html: Optional[str] = Field(default=None, max_length=50000)
 
 
 class VehicleModel(VehicleModelBase):
@@ -121,6 +125,27 @@ class VehicleModel(VehicleModelBase):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     position: int = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+# Allow-list of HTML tags/attributes for the specs rich-text field.
+ALLOWED_TAGS = [
+    "p", "br", "strong", "em", "u", "s", "ul", "ol", "li", "blockquote",
+    "h1", "h2", "h3", "h4", "h5", "h6", "a", "code", "pre", "hr",
+]
+ALLOWED_ATTRS = {"a": ["href", "title", "target", "rel"]}
+
+
+def sanitize_specs_html(html: Optional[str]) -> str:
+    if not html:
+        return ""
+    cleaned = bleach.clean(
+        html,
+        tags=ALLOWED_TAGS,
+        attributes=ALLOWED_ATTRS,
+        protocols=["http", "https", "mailto"],
+        strip=True,
+    )
+    return cleaned
 
 
 class ReorderPayload(BaseModel):
@@ -176,6 +201,18 @@ async def public_list_models():
         if isinstance(it.get('created_at'), str):
             it['created_at'] = datetime.fromisoformat(it['created_at'])
     return items
+
+
+@api_router.get("/models/{model_id}", response_model=VehicleModel)
+async def public_get_model(model_id: str):
+    doc = await db.vehicle_models.find_one(
+        {"id": model_id, "active": True}, {"_id": 0}
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Model not found")
+    if isinstance(doc.get('created_at'), str):
+        doc['created_at'] = datetime.fromisoformat(doc['created_at'])
+    return VehicleModel(**doc)
 
 
 # ---------- Admin ----------
@@ -403,7 +440,9 @@ async def admin_create_model(payload: VehicleModelCreate):
     max_pos = 0
     async for row in db.vehicle_models.find({}, {"position": 1}).sort("position", -1).limit(1):
         max_pos = int(row.get("position", 0))
-    model = VehicleModel(**payload.model_dump(), position=max_pos + 1)
+    data = payload.model_dump()
+    data["specs_html"] = sanitize_specs_html(data.get("specs_html"))
+    model = VehicleModel(**data, position=max_pos + 1)
     doc = model.model_dump()
     doc['created_at'] = doc['created_at'].isoformat()
     await db.vehicle_models.insert_one(doc)
@@ -419,6 +458,8 @@ async def admin_update_model(model_id: str, payload: VehicleModelUpdate):
     update_data = {k: v for k, v in payload.model_dump(exclude_unset=True).items()}
     if not update_data:
         raise HTTPException(status_code=400, detail="No fields to update")
+    if "specs_html" in update_data:
+        update_data["specs_html"] = sanitize_specs_html(update_data["specs_html"])
     result = await db.vehicle_models.find_one_and_update(
         {"id": model_id},
         {"$set": update_data},
@@ -453,6 +494,101 @@ async def admin_reorder_models(payload: ReorderPayload):
             {"id": model_id}, {"$set": {"position": idx}}
         )
     return {"reordered": len(payload.ids)}
+
+
+# ---------- File upload (S3) ----------
+def _s3_config():
+    return {
+        "access_key": os.environ.get("AWS_ACCESS_KEY_ID", "").strip(),
+        "secret_key": os.environ.get("AWS_SECRET_ACCESS_KEY", "").strip(),
+        "bucket": os.environ.get("AWS_S3_BUCKET", "").strip(),
+        "region": os.environ.get("AWS_S3_REGION", "").strip() or "us-east-1",
+        "public_url_prefix": os.environ.get("AWS_S3_PUBLIC_URL_PREFIX", "").strip(),
+    }
+
+
+def _s3_configured(cfg: Optional[dict] = None) -> bool:
+    cfg = cfg or _s3_config()
+    return bool(cfg["access_key"] and cfg["secret_key"] and cfg["bucket"])
+
+
+ALLOWED_UPLOAD_TYPES = {"image/jpeg", "image/png", "image/webp"}
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+@api_router.get(
+    "/admin/upload/config",
+    dependencies=[Depends(require_admin)],
+)
+async def admin_upload_config():
+    """Returns whether file-upload is configured. Frontend uses this
+    to decide whether to show the 'Upload from computer' button."""
+    return {
+        "s3_enabled": _s3_configured(),
+        "max_bytes": MAX_UPLOAD_BYTES,
+        "allowed_types": sorted(ALLOWED_UPLOAD_TYPES),
+    }
+
+
+@api_router.post(
+    "/admin/models/upload",
+    dependencies=[Depends(require_admin)],
+)
+async def admin_upload_model_image(file: UploadFile = File(...)):
+    cfg = _s3_config()
+    if not _s3_configured(cfg):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "File upload is not configured. Set AWS_ACCESS_KEY_ID, "
+                "AWS_SECRET_ACCESS_KEY, AWS_S3_BUCKET (and optionally "
+                "AWS_S3_REGION, AWS_S3_PUBLIC_URL_PREFIX) in backend/.env "
+                "and restart the backend. Until then, paste an image URL."
+            ),
+        )
+    if file.content_type not in ALLOWED_UPLOAD_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file type. Allowed: {sorted(ALLOWED_UPLOAD_TYPES)}",
+        )
+
+    payload = await file.read()
+    if len(payload) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="File exceeds 5MB limit")
+
+    # Lazy import so boto3 is optional at runtime
+    try:
+        import boto3
+        from botocore.exceptions import BotoCoreError, ClientError
+    except ImportError:
+        raise HTTPException(status_code=500, detail="boto3 not installed on server")
+
+    ext = (file.filename or "").rsplit(".", 1)[-1].lower() or "bin"
+    key = f"models/{uuid_lib.uuid4().hex}.{ext}"
+
+    s3 = boto3.client(
+        "s3",
+        aws_access_key_id=cfg["access_key"],
+        aws_secret_access_key=cfg["secret_key"],
+        region_name=cfg["region"],
+    )
+    try:
+        s3.put_object(
+            Bucket=cfg["bucket"],
+            Key=key,
+            Body=payload,
+            ContentType=file.content_type or "application/octet-stream",
+            CacheControl="public, max-age=31536000",
+        )
+    except (BotoCoreError, ClientError) as e:
+        logger.exception("S3 upload failed")
+        raise HTTPException(status_code=502, detail=f"S3 upload failed: {e}")
+
+    prefix = cfg["public_url_prefix"] or (
+        f"https://{cfg['bucket']}.s3.{cfg['region']}.amazonaws.com"
+    )
+    url = f"{prefix.rstrip('/')}/{key}"
+    return {"url": url, "key": key, "size": len(payload)}
 
 
 # ---------- Seed default models (idempotent) ----------

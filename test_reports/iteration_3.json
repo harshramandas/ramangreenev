@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 3 covers the new S3 upload scaffold, specs_html sanitization (bleach), public GET /api/models/{id}, RichTextEditor + ImageInput admin form, and public /models/:id detail page. 22/22 pytest cases pass. Full Playwright walkthrough of landing→detail→404→back, admin editor (bold active state + persistence round-trip), and existing admin inquiries page — all green.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Admin RichTextEditor", "issues": ["Underline icon (lucide 'Underline') is used for the Strikethrough (rte-strike) toolbar button — misleading affordance. Should use lucide 'Strikethrough' icon instead."]},
+      {"screen": "Admin RichTextEditor placeholder", "issues": ["Placeholder <p> uses 'absolute' positioning without a 'relative' parent wrapper, causing a benign React/DOM warning: 'Please ensure that the container has a non-static position…'. Wrap the editor container with `relative` or drop the absolute-positioned placeholder in favor of Tiptap's Placeholder extension."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/backend_test.py", "/app/test_reports/pytest/pytest_results.xml"],
+  "action_items": [
+    "Non-blocking: swap the strike toolbar icon from Underline→Strikethrough for correct semantics.",
+    "Non-blocking: fix the 'non-static position' warning by wrapping the editor container in `relative` (or use @tiptap/extension-placeholder).",
+    "Optional: expose `Placeholder` UX (currently the `placeholder` prop renders a floating <p> but is only visible when editor.isEmpty; the parent doesn't pass a placeholder in AdminModels — dead code path)."
+  ],
+  "critical_code_review_comments": [
+    "server.py `_s3_config` recomputes env vars on every request; fine for MVP but keys can be cached at startup once. Also `_s3_configured` allows enabling S3 without checking region (defaulted to us-east-1) — acceptable.",
+    "server.py `admin_upload_model_image` reads the entire file into memory before size check. For 5MB cap it's OK, but consider streaming with size guard for future-proofing.",
+    "server.py sanitize_specs_html: bleach with strip=True strips <script> tag but preserves the inner text ('alert(1)' remains as plain text). Safe from XSS (no execution), but noisy in output. If cosmetic cleanliness matters, pass strip_comments=True and consider a custom filter to also drop <script>/<style> inner text.",
+    "server.py allow_origins/CORS still uses '*' + allow_credentials=True (flagged in iteration 2, unchanged).",
+    "ModelDetail.jsx: window.scrollTo runs on every id change — good. But breadcrumb link 'Models' points to /#models which only works from Landing; from another route it re-loads. Consider Router-aware scroll.",
+    "ModelDetail.jsx: uses `dangerouslySetInnerHTML` — safe because backend sanitizes via bleach on write. Still, consider running DOMPurify client-side as belt-and-suspenders in case older/legacy documents contain unsanitized HTML.",
+    "RichTextEditor.jsx: `Underline` lucide icon is used for the Strike button (wrong icon).",
+    "RichTextEditor.jsx: `<p className='pointer-events-none absolute …'>` is rendered outside a positioned container — triggers a React/Framer warning. Wrap in `<div className='relative'>` or use @tiptap/extension-placeholder.",
+    "AdminModels form's ImageInput initializes s3Enabled=false and only updates after /admin/upload/config resolves — the amber hint & (SOON) label flash even if S3 were enabled. Minor UX; loading state would fix it.",
+    "server.py still uses deprecated @app.on_event('startup') and per-request update_one loop in reorder (flagged in iteration 2)."
+  ],
+  "updated_files": ["/app/backend/tests/backend_test.py"],
+  "success_rate": {"backend": "100% (22/22)", "frontend": "100%"},
+  "test_credentials": "Admin passcode: ramangreen2026 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "During pytest, TESTMODEL_* models were created and deleted. In UI test I overwrote SX-5 Cargo's specs_html with 'PERSIST_TEST_ABC123' to verify round-trip persistence, then restored a rich 'Key highlights' HTML via PATCH so the demo detail page still looks meaningful.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "S3 remains intentionally unconfigured (AWS_* env vars empty) — /api/admin/upload/config returns s3_enabled=false and POST /api/admin/models/upload returns 503 with a message mentioning AWS_ACCESS_KEY_ID. Sanitization: bleach removes <script>/<iframe>/<style>/<img> and onerror attributes but keeps their inner text (that's safe & normal bleach behavior with strip=True; do NOT assert 'alert(1) not in html'). New endpoints: GET /api/models/{id} (public, active-only), GET /api/admin/upload/config (auth), POST /api/admin/models/upload (auth, 503 when S3 empty). Frontend routes: /models/:id. Test IDs added: model-detail-page, model-detail-name/category/image/inquire-button/specs/specs-empty/related-card, image-input-mode-url/upload, image-upload-dropzone/file-input, rich-text-editor, rte-h2/h3/bold/italic/strike/bullet/ordered/quote/hr/link/undo/redo. If checking toolbar active state via class attribute, use 'text-white' as the marker (Tailwind class 'bg-[#064E3B] text-white'). Rate-limit test may still deplete quota; restart backend to reset.",
+  "rca of the issue": "N/A — all features work. Only cosmetic issues noted (wrong Strike icon; DOM warning about 'non-static position' on placeholder)."
+}

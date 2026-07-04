@@ -209,6 +209,140 @@ def test_models_create_invalid_hex(admin_client):
     assert r.status_code == 422
 
 
+# ---------- Upload config (S3 not configured in this env) ----------
+def test_upload_config_disabled(admin_client):
+    r = admin_client.get(f"{API}/admin/upload/config")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["s3_enabled"] is False
+    assert data["max_bytes"] == 5 * 1024 * 1024
+    assert sorted(data["allowed_types"]) == ["image/jpeg", "image/png", "image/webp"]
+
+
+def test_upload_config_requires_auth(client):
+    r = client.get(f"{API}/admin/upload/config")
+    assert r.status_code == 401
+
+
+def test_upload_returns_503_when_not_configured(admin_client):
+    # multipart upload; Content-Type must NOT be application/json
+    s = requests.Session()
+    s.headers.update({"Authorization": f"Bearer {ADMIN_PASSCODE}"})
+    files = {"file": ("x.png", b"\x89PNG\r\n\x1a\n", "image/png")}
+    r = s.post(f"{API}/admin/models/upload", files=files)
+    assert r.status_code == 503
+    detail = r.json().get("detail", "")
+    assert "AWS_ACCESS_KEY_ID" in detail or "not configured" in detail.lower()
+
+
+def test_upload_requires_auth():
+    s = requests.Session()
+    files = {"file": ("x.png", b"\x89PNG", "image/png")}
+    r = s.post(f"{API}/admin/models/upload", files=files)
+    assert r.status_code == 401
+
+
+# ---------- specs_html sanitization ----------
+def _make_model(admin_client, specs_html):
+    return admin_client.post(
+        f"{API}/admin/models",
+        json={
+            "name": f"TESTMODEL_{uuid.uuid4().hex[:6]}",
+            "category": "Electric Scooter",
+            "tint": "#123456",
+            "accent": "#abcdef",
+            "image_url": "https://example.com/img.jpg",
+            "active": True,
+            "specs_html": specs_html,
+        },
+    )
+
+
+def test_specs_html_strips_script(admin_client):
+    html = "<h2>Specs</h2><script>alert(1)</script><ul><li><strong>Range</strong> 100km</li></ul>"
+    r = _make_model(admin_client, html)
+    assert r.status_code == 200
+    m = r.json()
+    try:
+        assert "<script" not in m["specs_html"].lower()
+        assert "</script>" not in m["specs_html"].lower()
+        assert "<h2>Specs</h2>" in m["specs_html"]
+        assert "<strong>Range</strong>" in m["specs_html"]
+        assert "<ul>" in m["specs_html"] and "<li>" in m["specs_html"]
+    finally:
+        admin_client.delete(f"{API}/admin/models/{m['id']}")
+
+
+def test_specs_html_strips_iframe_img_style(admin_client):
+    html = (
+        '<blockquote>ok</blockquote>'
+        '<iframe src="https://evil"></iframe>'
+        '<img src=x onerror="alert(1)">'
+        '<style>body{display:none}</style>'
+        '<a href="https://example.com" target="_blank" rel="noopener">L</a>'
+    )
+    r = _make_model(admin_client, html)
+    assert r.status_code == 200
+    m = r.json()
+    try:
+        s = m["specs_html"]
+        assert "<iframe" not in s
+        assert "<img" not in s
+        assert "<style" not in s
+        assert "onerror" not in s
+        assert "<blockquote>ok</blockquote>" in s
+        assert 'href="https://example.com"' in s
+    finally:
+        admin_client.delete(f"{API}/admin/models/{m['id']}")
+
+
+def test_patch_specs_html_sanitizes_and_partial_update(admin_client):
+    r = _make_model(admin_client, "<p>init</p>")
+    assert r.status_code == 200
+    m = r.json()
+    mid = m["id"]
+    try:
+        original_name = m["name"]
+        r2 = admin_client.patch(
+            f"{API}/admin/models/{mid}",
+            json={"specs_html": "<h3>New</h3><script>x</script><em>ok</em>"},
+        )
+        assert r2.status_code == 200
+        upd = r2.json()
+        assert "<script>" not in upd["specs_html"]
+        assert "<h3>New</h3>" in upd["specs_html"]
+        assert "<em>ok</em>" in upd["specs_html"]
+        # partial: name must remain unchanged
+        assert upd["name"] == original_name
+    finally:
+        admin_client.delete(f"{API}/admin/models/{mid}")
+
+
+# ---------- Public GET /api/models/{id} ----------
+def test_public_get_model_active_and_404(admin_client):
+    r = _make_model(admin_client, "<p>hello</p>")
+    assert r.status_code == 200
+    m = r.json()
+    mid = m["id"]
+    try:
+        # active -> 200
+        pub = requests.get(f"{API}/models/{mid}")
+        assert pub.status_code == 200
+        assert pub.json()["id"] == mid
+        assert pub.json()["specs_html"] == "<p>hello</p>"
+
+        # inactive -> 404
+        admin_client.patch(f"{API}/admin/models/{mid}", json={"active": False})
+        pub2 = requests.get(f"{API}/models/{mid}")
+        assert pub2.status_code == 404
+
+        # missing -> 404
+        pub3 = requests.get(f"{API}/models/nonexistent-{uuid.uuid4().hex}")
+        assert pub3.status_code == 404
+    finally:
+        admin_client.delete(f"{API}/admin/models/{mid}")
+
+
 # ---------- Rate limiting (last; may deplete quota) ----------
 def test_rate_limit_contact():
     s = requests.Session()

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 
@@ -66,15 +67,18 @@ export const ModelsSection = () => {
             className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
           >
             {models.map((m, i) => (
-              <motion.article
+              <motion.div
                 key={m.id}
-                data-testid="model-card"
                 initial={{ opacity: 0, y: 24 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-80px" }}
                 transition={{ duration: 0.6, delay: i * 0.08, ease: "easeOut" }}
-                className="group relative bg-white rounded-3xl overflow-hidden border border-emerald-900/5 shadow-[0_4px_24px_-12px_rgba(6,78,59,0.15)] hover:shadow-[0_20px_60px_-20px_rgba(6,78,59,0.35)] transition-all duration-500 hover:-translate-y-2"
               >
+                <Link
+                  to={`/models/${m.id}`}
+                  data-testid="model-card"
+                  className="group block bg-white rounded-3xl overflow-hidden border border-emerald-900/5 shadow-[0_4px_24px_-12px_rgba(6,78,59,0.15)] hover:shadow-[0_20px_60px_-20px_rgba(6,78,59,0.35)] transition-all duration-500 hover:-translate-y-2"
+                >
                 <div
                   className="relative aspect-[4/3] overflow-hidden"
                   style={{
@@ -122,7 +126,8 @@ export const ModelsSection = () => {
                     aria-hidden
                   />
                 </div>
-              </motion.article>
+                </Link>
+              </motion.div>
             ))}
           </div>
         )}
