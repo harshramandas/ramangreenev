@@ -1,24 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  Lock,
   Search,
   Phone,
   Mail,
   Bike,
   RefreshCw,
-  LogOut,
   Loader2,
   Inbox,
-  ExternalLink,
   ChevronLeft,
   ChevronRight,
   Download,
+  Trash2,
+  CheckSquare,
+  Square,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -26,31 +24,61 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import AdminNav from "@/components/admin/AdminNav";
+import AdminLogin from "@/components/admin/AdminLogin";
+import {
+  adminApi,
+  getAdminKey,
+  authHeaders,
+  clearAdminKey,
+} from "@/lib/adminApi";
 
-const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
-const STORAGE_KEY = "rge_admin_key";
 const DEFAULT_PAGE_SIZE = 20;
 
+const STATUS_META = {
+  new: { label: "New", color: "#0ea5e9", bg: "bg-sky-50", text: "text-sky-700" },
+  contacted: {
+    label: "Contacted",
+    color: "#f59e0b",
+    bg: "bg-amber-50",
+    text: "text-amber-700",
+  },
+  converted: {
+    label: "Converted",
+    color: "#059669",
+    bg: "bg-emerald-50",
+    text: "text-emerald-700",
+  },
+};
+
 export default function Admin() {
-  const [passcode, setPasscode] = useState(
-    () => sessionStorage.getItem(STORAGE_KEY) || "",
-  );
-  const [authed, setAuthed] = useState(false);
+  const [authed, setAuthed] = useState(!!getAdminKey());
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
+  const [counts, setCounts] = useState({
+    all: 0,
+    new: 0,
+    contacted: 0,
+    converted: 0,
+  });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [totalPages, setTotalPages] = useState(0);
 
+  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
   const [rawQuery, setRawQuery] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [confirmDelete, setConfirmDelete] = useState(null); // 'bulk' | inquiryId | null
   const debounceRef = useRef(null);
 
-  // Debounce search input -> query (which drives fetch + resets page)
   useEffect(() => {
     clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
@@ -60,73 +88,63 @@ export default function Admin() {
     return () => clearTimeout(debounceRef.current);
   }, [rawQuery]);
 
-  const fetchInquiries = useCallback(
-    async ({ key, p = page, ps = pageSize, q = query } = {}) => {
-      const authKey = key ?? passcode;
-      if (!authKey) return;
-      setLoading(true);
-      try {
-        const params = { page: p, page_size: ps };
-        if (q) params.q = q;
-        const { data } = await axios.get(`${API}/admin/inquiries`, {
-          headers: { Authorization: `Bearer ${authKey}` },
-          params,
-        });
-        setItems(data.items || []);
-        setTotal(data.total || 0);
-        setTotalPages(data.total_pages || 0);
-        setPage(data.page || 1);
-        setPageSize(data.page_size || DEFAULT_PAGE_SIZE);
-        setAuthed(true);
-        sessionStorage.setItem(STORAGE_KEY, authKey);
-      } catch (err) {
-        const status = err?.response?.status;
-        if (status === 401) {
-          toast.error("Wrong passcode");
-          sessionStorage.removeItem(STORAGE_KEY);
-          setAuthed(false);
-        } else {
-          toast.error("Could not load inquiries");
-        }
-      } finally {
-        setLoading(false);
-      }
-    },
-    [passcode, page, pageSize, query],
+  const isoFrom = useMemo(
+    () => (dateFrom ? new Date(`${dateFrom}T00:00:00Z`).toISOString() : ""),
+    [dateFrom],
+  );
+  const isoTo = useMemo(
+    () => (dateTo ? new Date(`${dateTo}T23:59:59Z`).toISOString() : ""),
+    [dateTo],
   );
 
-  // Fetch on load if we have a stored passcode
-  useEffect(() => {
-    if (passcode && !authed) fetchInquiries({ key: passcode });
-  }, []);
+  const fetchInquiries = useCallback(async () => {
+    if (!getAdminKey()) return;
+    setLoading(true);
+    try {
+      const params = { page, page_size: pageSize };
+      if (query) params.q = query;
+      if (statusFilter) params.status = statusFilter;
+      if (isoFrom) params.date_from = isoFrom;
+      if (isoTo) params.date_to = isoTo;
+      const { data } = await adminApi.get("/admin/inquiries", { params });
+      setItems(data.items || []);
+      setTotal(data.total || 0);
+      setTotalPages(data.total_pages || 0);
+      setPage(data.page || 1);
+      setPageSize(data.page_size || DEFAULT_PAGE_SIZE);
+      setCounts(
+        data.counts || { all: 0, new: 0, contacted: 0, converted: 0 },
+      );
+    } catch (err) {
+      if (err?.response?.status === 401) {
+        clearAdminKey();
+        setAuthed(false);
+      } else {
+        toast.error("Could not load inquiries");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [page, pageSize, query, statusFilter, isoFrom, isoTo]);
 
-  // Refetch when page / pageSize / query change (only if already authed)
   useEffect(() => {
     if (authed) fetchInquiries();
-  }, [page, pageSize, query, authed]);
+  }, [authed, fetchInquiries]);
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    if (!passcode.trim()) {
-      toast.error("Enter your admin passcode");
-      return;
-    }
-    fetchInquiries({ key: passcode.trim(), p: 1 });
-  };
-
-  const handleLogout = () => {
-    sessionStorage.removeItem(STORAGE_KEY);
-    setAuthed(false);
-    setItems([]);
-    setPasscode("");
-  };
+  // Clear selection when items change
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [items]);
 
   const handleExport = async () => {
     setExporting(true);
     try {
-      const params = query ? { q: query } : {};
-      const res = await axios.get(`${API}/admin/inquiries/export.csv`, {
-        headers: { Authorization: `Bearer ${passcode}` },
+      const params = {};
+      if (query) params.q = query;
+      if (statusFilter) params.status = statusFilter;
+      if (isoFrom) params.date_from = isoFrom;
+      if (isoTo) params.date_to = isoTo;
+      const res = await adminApi.get("/admin/inquiries/export.csv", {
         params,
         responseType: "blob",
       });
@@ -150,6 +168,73 @@ export default function Admin() {
     }
   };
 
+  const changeStatus = async (inquiryId, status) => {
+    const prev = items;
+    setItems((s) => s.map((i) => (i.id === inquiryId ? { ...i, status } : i)));
+    try {
+      await adminApi.patch(`/admin/inquiries/${inquiryId}`, { status });
+      toast.success(`Marked as ${STATUS_META[status].label}`);
+      fetchInquiries();
+    } catch {
+      setItems(prev);
+      toast.error("Could not update status");
+    }
+  };
+
+  const deleteOne = async (inquiryId) => {
+    try {
+      await adminApi.delete(`/admin/inquiries/${inquiryId}`);
+      toast.success("Inquiry deleted");
+      setSelected(null);
+      setConfirmDelete(null);
+      fetchInquiries();
+    } catch {
+      toast.error("Delete failed");
+    }
+  };
+
+  const deleteSelected = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    try {
+      const { data } = await adminApi.post("/admin/inquiries/bulk-delete", {
+        ids,
+      });
+      toast.success(`Deleted ${data.deleted} inquir${data.deleted === 1 ? "y" : "ies"}`);
+      setSelectedIds(new Set());
+      setConfirmDelete(null);
+      fetchInquiries();
+    } catch {
+      toast.error("Bulk delete failed");
+    }
+  };
+
+  const toggleSelect = (id) => {
+    setSelectedIds((s) => {
+      const next = new Set(s);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.size === items.length && items.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(items.map((i) => i.id)));
+    }
+  };
+
+  const clearFilters = () => {
+    setRawQuery("");
+    setQuery("");
+    setStatusFilter("");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
+  };
+
   const pageRange = useMemo(() => {
     if (!total) return "0";
     const from = (page - 1) * pageSize + 1;
@@ -157,99 +242,57 @@ export default function Admin() {
     return `${from}–${to}`;
   }, [page, pageSize, total]);
 
-  if (!authed) {
-    return (
-      <div
-        data-testid="admin-login-screen"
-        className="min-h-screen grid place-items-center bg-[#F8FAFC] px-6"
-      >
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(circle_at_top_left,#d1fae5,transparent_50%),radial-gradient(circle_at_bottom_right,#a7f3d0,transparent_50%)]" />
-        <motion.form
-          onSubmit={handleLogin}
-          initial={{ opacity: 0, y: 24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="w-full max-w-md bg-white rounded-3xl p-10 border border-emerald-900/5 shadow-xl"
-        >
-          <div className="flex items-center gap-3 mb-6">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#064E3B] text-white">
-              <Lock className="h-5 w-5" />
-            </span>
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.3em] text-[#059669]">
-                Admin
-              </p>
-              <h1 className="font-display font-bold text-2xl text-[#022C22]">
-                Inquiries dashboard
-              </h1>
-            </div>
-          </div>
-          <p className="text-sm text-[#475569] mb-8">
-            Enter your admin passcode to view submitted contact inquiries.
-          </p>
-          <Label htmlFor="pc" className="text-[#022C22] mb-2 block">
-            Passcode
-          </Label>
-          <Input
-            id="pc"
-            data-testid="admin-passcode-input"
-            type="password"
-            placeholder="••••••••"
-            value={passcode}
-            onChange={(e) => setPasscode(e.target.value)}
-            autoFocus
-            className="h-12 rounded-xl border-emerald-900/10 bg-[#F8FAFC] focus-visible:ring-[#064E3B]"
-          />
-          <button
-            type="submit"
-            data-testid="admin-login-button"
-            disabled={loading}
-            className="mt-6 w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#064E3B] text-white font-semibold px-6 py-3.5 hover:bg-[#043428] transition-all disabled:opacity-60"
-          >
-            {loading ? (
-              <>
-                <Loader2 className="h-4 w-4 animate-spin" /> Signing in...
-              </>
-            ) : (
-              "Enter dashboard"
-            )}
-          </button>
-          <a
-            href="/"
-            className="mt-6 inline-flex items-center gap-1 text-xs text-[#475569] hover:text-[#064E3B]"
-          >
-            <ExternalLink className="h-3 w-3" /> Back to site
-          </a>
-        </motion.form>
-      </div>
-    );
-  }
+  if (!authed) return <AdminLogin onAuth={() => setAuthed(true)} />;
 
-  const withPhoneCount = items.filter((i) => i.phone).length;
-  const withModelCount = items.filter((i) => i.interested_model).length;
+  const hasActiveFilters = statusFilter || query || dateFrom || dateTo;
+  const allSelected = items.length > 0 && selectedIds.size === items.length;
 
   return (
     <div
       data-testid="admin-dashboard"
       className="min-h-screen bg-[#F8FAFC] text-[#022C22]"
     >
-      {/* Header */}
-      <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-emerald-900/10">
-        <div className="max-w-7xl mx-auto px-6 lg:px-10 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#064E3B] text-white">
-              <Inbox className="h-4 w-4" />
-            </span>
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.3em] text-[#059669]">
-                Admin
-              </p>
-              <h1 className="font-display font-bold text-lg leading-none">
-                Inquiries
-              </h1>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
+      <AdminNav onSignOut={() => setAuthed(false)} />
+
+      <main className="max-w-7xl mx-auto px-6 lg:px-10 py-10">
+        {/* Status filter chips */}
+        <div className="mb-6 flex flex-wrap items-center gap-2">
+          {[
+            { key: "", label: "All", count: counts.all },
+            { key: "new", label: "New", count: counts.new },
+            { key: "contacted", label: "Contacted", count: counts.contacted },
+            { key: "converted", label: "Converted", count: counts.converted },
+          ].map((f) => {
+            const active = statusFilter === f.key;
+            return (
+              <button
+                key={f.key || "all"}
+                data-testid={`admin-filter-${f.key || "all"}`}
+                onClick={() => {
+                  setStatusFilter(f.key);
+                  setPage(1);
+                }}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition ${
+                  active
+                    ? "bg-[#064E3B] text-white"
+                    : "bg-white border border-emerald-900/10 hover:bg-emerald-50"
+                }`}
+              >
+                {f.label}
+                <span
+                  className={`text-[11px] px-2 py-0.5 rounded-full ${
+                    active
+                      ? "bg-white/20 text-white"
+                      : "bg-[#F8FAFC] text-[#475569]"
+                  }`}
+                >
+                  {f.count}
+                </span>
+              </button>
+            );
+          })}
+
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <button
               data-testid="admin-export-csv-button"
               onClick={handleExport}
@@ -265,7 +308,7 @@ export default function Admin() {
             </button>
             <button
               data-testid="admin-refresh-button"
-              onClick={() => fetchInquiries()}
+              onClick={fetchInquiries}
               className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm border border-emerald-900/10 hover:bg-emerald-50 transition"
             >
               <RefreshCw
@@ -273,58 +316,48 @@ export default function Admin() {
               />
               Refresh
             </button>
-            <button
-              data-testid="admin-logout-button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm bg-[#022C22] text-white hover:bg-[#043428] transition"
-            >
-              <LogOut className="h-4 w-4" />
-              Sign out
-            </button>
           </div>
-        </div>
-      </header>
-
-      {/* Body */}
-      <main className="max-w-7xl mx-auto px-6 lg:px-10 py-10">
-        {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-          {[
-            { label: query ? "Matching inquiries" : "Total inquiries", value: total },
-            { label: "With phone (this page)", value: withPhoneCount },
-            {
-              label: "Interested in a model (this page)",
-              value: withModelCount,
-            },
-          ].map((s) => (
-            <div
-              key={s.label}
-              className="bg-white border border-emerald-900/5 rounded-2xl p-6 shadow-sm"
-            >
-              <p className="text-[11px] uppercase tracking-[0.25em] text-[#475569] mb-2">
-                {s.label}
-              </p>
-              <p className="font-display font-bold text-4xl text-[#064E3B]">
-                {s.value}
-              </p>
-            </div>
-          ))}
         </div>
 
         {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-center mb-6">
+        <div className="bg-white border border-emerald-900/5 rounded-2xl p-4 mb-6 flex flex-col lg:flex-row gap-3 lg:items-center">
           <div className="relative flex-1">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#475569]" />
             <input
               data-testid="admin-search-input"
               value={rawQuery}
               onChange={(e) => setRawQuery(e.target.value)}
-              placeholder="Search by name, email, phone, message or model..."
-              className="w-full h-12 pl-11 pr-4 rounded-2xl border border-emerald-900/10 bg-white outline-none focus:ring-2 focus:ring-[#064E3B]/40 text-sm"
+              placeholder="Search name, email, phone, message or model..."
+              className="w-full h-11 pl-11 pr-4 rounded-xl border border-emerald-900/10 bg-[#F8FAFC] outline-none focus:ring-2 focus:ring-[#064E3B]/40 text-sm"
             />
           </div>
-          <div className="flex items-center gap-2 text-xs text-[#475569]">
-            <span className="uppercase tracking-[0.2em]">Per page</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 text-xs text-[#475569]">
+              <span className="uppercase tracking-[0.2em]">From</span>
+              <input
+                data-testid="admin-date-from"
+                type="date"
+                value={dateFrom}
+                onChange={(e) => {
+                  setDateFrom(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 px-3 rounded-full border border-emerald-900/10 bg-white text-sm"
+              />
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-[#475569]">
+              <span className="uppercase tracking-[0.2em]">To</span>
+              <input
+                data-testid="admin-date-to"
+                type="date"
+                value={dateTo}
+                onChange={(e) => {
+                  setDateTo(e.target.value);
+                  setPage(1);
+                }}
+                className="h-9 px-3 rounded-full border border-emerald-900/10 bg-white text-sm"
+              />
+            </div>
             <Select
               value={String(pageSize)}
               onValueChange={(v) => {
@@ -334,20 +367,71 @@ export default function Admin() {
             >
               <SelectTrigger
                 data-testid="admin-page-size-select"
-                className="h-10 w-24 rounded-full border-emerald-900/10 bg-white"
+                className="h-9 w-24 rounded-full border-emerald-900/10 bg-white text-sm"
               >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {[10, 20, 50, 100].map((n) => (
                   <SelectItem key={n} value={String(n)}>
-                    {n}
+                    {n} / page
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {hasActiveFilters && (
+              <button
+                data-testid="admin-clear-filters"
+                onClick={clearFilters}
+                className="inline-flex items-center gap-1 h-9 px-3 rounded-full text-xs text-[#475569] hover:text-[#064E3B]"
+              >
+                <X className="h-3 w-3" /> Clear filters
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Bulk actions bar */}
+        {items.length > 0 && (
+          <div className="mb-3 flex items-center gap-3">
+            <button
+              data-testid="admin-select-all-toggle"
+              onClick={toggleSelectAll}
+              className="inline-flex items-center gap-2 text-sm text-[#475569] hover:text-[#064E3B]"
+            >
+              {allSelected ? (
+                <CheckSquare className="h-4 w-4 text-[#064E3B]" />
+              ) : (
+                <Square className="h-4 w-4" />
+              )}
+              {allSelected
+                ? `Deselect all (${selectedIds.size})`
+                : `Select all on page (${items.length})`}
+            </button>
+            <AnimatePresence>
+              {selectedIds.size > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -10 }}
+                  className="ml-auto flex items-center gap-3"
+                >
+                  <span className="text-sm text-[#475569]">
+                    {selectedIds.size} selected
+                  </span>
+                  <button
+                    data-testid="admin-bulk-delete-button"
+                    onClick={() => setConfirmDelete("bulk")}
+                    className="inline-flex items-center gap-2 rounded-full bg-red-600 text-white px-4 py-2 text-sm font-semibold hover:bg-red-700"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete selected
+                  </button>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
 
         {/* List */}
         {loading && items.length === 0 ? (
@@ -364,12 +448,12 @@ export default function Admin() {
                 <Inbox className="h-5 w-5 text-[#064E3B]" />
               </div>
               <p className="font-display font-bold text-lg">
-                {query ? "No matching inquiries" : "No inquiries yet"}
+                {hasActiveFilters ? "No matching inquiries" : "No inquiries yet"}
               </p>
               <p className="text-sm text-[#475569] mt-1">
-                {query
-                  ? "Try adjusting your search terms."
-                  : "Submissions from the landing page contact form will appear here."}
+                {hasActiveFilters
+                  ? "Try adjusting your filters."
+                  : "Submissions will appear here."}
               </p>
             </div>
           </div>
@@ -379,59 +463,117 @@ export default function Admin() {
               data-testid="admin-inquiries-list"
               className="grid grid-cols-1 lg:grid-cols-2 gap-4"
             >
-              {items.map((it) => (
-                <motion.article
-                  key={it.id}
-                  data-testid="admin-inquiry-card"
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  onClick={() => setSelected(it)}
-                  className="cursor-pointer bg-white border border-emerald-900/5 rounded-2xl p-6 hover:shadow-lg hover:-translate-y-0.5 transition-all"
-                >
-                  <div className="flex items-start justify-between gap-4 mb-3">
-                    <div>
-                      <h3 className="font-display font-bold text-lg text-[#022C22]">
-                        {it.name}
-                      </h3>
-                      <p className="text-xs text-[#475569] mt-0.5">
-                        {new Date(it.created_at).toLocaleString("en-IN", {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
+              {items.map((it) => {
+                const meta = STATUS_META[it.status] || STATUS_META.new;
+                const isSelected = selectedIds.has(it.id);
+                return (
+                  <motion.article
+                    key={it.id}
+                    data-testid="admin-inquiry-card"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={`relative bg-white border rounded-2xl p-6 transition-all ${
+                      isSelected
+                        ? "border-[#064E3B]/40 ring-2 ring-[#064E3B]/20"
+                        : "border-emerald-900/5 hover:shadow-lg"
+                    }`}
+                  >
+                    <button
+                      data-testid={`admin-select-${it.id}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleSelect(it.id);
+                      }}
+                      className="absolute top-4 left-4 h-6 w-6 grid place-items-center rounded-md hover:bg-emerald-50"
+                    >
+                      {isSelected ? (
+                        <CheckSquare className="h-5 w-5 text-[#064E3B]" />
+                      ) : (
+                        <Square className="h-5 w-5 text-[#475569]" />
+                      )}
+                    </button>
+
+                    <div
+                      className="cursor-pointer pl-9"
+                      onClick={() => setSelected(it)}
+                    >
+                      <div className="flex items-start justify-between gap-4 mb-3">
+                        <div>
+                          <h3 className="font-display font-bold text-lg text-[#022C22]">
+                            {it.name}
+                          </h3>
+                          <p className="text-xs text-[#475569] mt-0.5">
+                            {new Date(it.created_at).toLocaleString("en-IN", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            })}
+                          </p>
+                        </div>
+                        {it.interested_model && (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-[#064E3B] text-[11px] font-semibold uppercase tracking-wider">
+                            <Bike className="h-3 w-3" />
+                            {it.interested_model}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 text-sm text-[#475569] mb-3">
+                        <a
+                          href={`mailto:${it.email}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1.5 hover:text-[#064E3B]"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          {it.email}
+                        </a>
+                        {it.phone && (
+                          <a
+                            href={`tel:${it.phone.replace(/\s/g, "")}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1.5 hover:text-[#064E3B]"
+                          >
+                            <Phone className="h-3.5 w-3.5" />
+                            {it.phone}
+                          </a>
+                        )}
+                      </div>
+                      <p className="text-sm text-[#022C22] line-clamp-2">
+                        {it.message}
                       </p>
                     </div>
-                    {it.interested_model && (
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-[#064E3B] text-[11px] font-semibold uppercase tracking-wider">
-                        <Bike className="h-3 w-3" />
-                        {it.interested_model}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 text-sm text-[#475569] mb-3">
-                    <a
-                      href={`mailto:${it.email}`}
+
+                    <div
+                      className="mt-4 flex items-center justify-between gap-2"
                       onClick={(e) => e.stopPropagation()}
-                      className="inline-flex items-center gap-1.5 hover:text-[#064E3B]"
                     >
-                      <Mail className="h-3.5 w-3.5" />
-                      {it.email}
-                    </a>
-                    {it.phone && (
-                      <a
-                        href={`tel:${it.phone.replace(/\s/g, "")}`}
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1.5 hover:text-[#064E3B]"
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider ${meta.bg} ${meta.text}`}
                       >
-                        <Phone className="h-3.5 w-3.5" />
-                        {it.phone}
-                      </a>
-                    )}
-                  </div>
-                  <p className="text-sm text-[#022C22] line-clamp-2">
-                    {it.message}
-                  </p>
-                </motion.article>
-              ))}
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ background: meta.color }}
+                        />
+                        {meta.label}
+                      </span>
+                      <Select
+                        value={it.status}
+                        onValueChange={(v) => changeStatus(it.id, v)}
+                      >
+                        <SelectTrigger
+                          data-testid={`admin-status-select-${it.id}`}
+                          className="h-8 w-36 rounded-full text-xs border-emerald-900/10 bg-[#F8FAFC]"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="new">New</SelectItem>
+                          <SelectItem value="contacted">Contacted</SelectItem>
+                          <SelectItem value="converted">Converted</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </motion.article>
+                );
+              })}
             </div>
 
             {/* Pagination */}
@@ -440,7 +582,8 @@ export default function Admin() {
               className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white border border-emerald-900/5 rounded-2xl px-6 py-4"
             >
               <p className="text-sm text-[#475569]">
-                Showing <span className="font-semibold text-[#022C22]">{pageRange}</span>{" "}
+                Showing{" "}
+                <span className="font-semibold text-[#022C22]">{pageRange}</span>{" "}
                 of <span className="font-semibold text-[#022C22]">{total}</span>
               </p>
               <div className="flex items-center gap-2">
@@ -457,7 +600,8 @@ export default function Admin() {
                   className="text-sm px-3 py-1.5 rounded-full bg-[#F8FAFC] border border-emerald-900/10"
                 >
                   Page{" "}
-                  <span className="font-semibold text-[#022C22]">{page}</span> of{" "}
+                  <span className="font-semibold text-[#022C22]">{page}</span>{" "}
+                  of{" "}
                   <span className="font-semibold text-[#022C22]">
                     {Math.max(1, totalPages)}
                   </span>
@@ -548,20 +692,83 @@ export default function Admin() {
                   {selected.message}
                 </p>
               </div>
-              <div className="mt-8 flex justify-end gap-3">
+              <div className="mt-8 flex items-center justify-between gap-3">
                 <button
-                  onClick={() => setSelected(null)}
-                  data-testid="admin-close-detail-button"
+                  onClick={() => setConfirmDelete(selected.id)}
+                  data-testid="admin-detail-delete-button"
+                  className="rounded-full px-5 py-2.5 text-sm text-red-600 hover:bg-red-50 inline-flex items-center gap-2"
+                >
+                  <Trash2 className="h-4 w-4" /> Delete
+                </button>
+                <div className="flex gap-3">
+                  <button
+                    onClick={() => setSelected(null)}
+                    data-testid="admin-close-detail-button"
+                    className="rounded-full px-5 py-2.5 text-sm border border-emerald-900/10 hover:bg-emerald-50"
+                  >
+                    Close
+                  </button>
+                  <a
+                    href={`mailto:${selected.email}?subject=Re: your inquiry to Raman Green EV`}
+                    className="rounded-full px-5 py-2.5 text-sm bg-[#064E3B] text-white hover:bg-[#043428]"
+                  >
+                    Reply via email
+                  </a>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete confirmation */}
+      <AnimatePresence>
+        {confirmDelete && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] bg-[#022C22]/50 backdrop-blur-sm grid place-items-center p-4"
+            onClick={() => setConfirmDelete(null)}
+            data-testid="admin-confirm-delete-modal"
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl"
+            >
+              <h3 className="font-display font-bold text-2xl text-[#022C22] mb-2">
+                Delete{" "}
+                {confirmDelete === "bulk"
+                  ? `${selectedIds.size} inquiries`
+                  : "this inquiry"}
+                ?
+              </h3>
+              <p className="text-sm text-[#475569] mb-6">
+                This action cannot be undone. Make sure you&apos;ve exported
+                anything you need first.
+              </p>
+              <div className="flex justify-end gap-3">
+                <button
+                  data-testid="admin-cancel-delete"
+                  onClick={() => setConfirmDelete(null)}
                   className="rounded-full px-5 py-2.5 text-sm border border-emerald-900/10 hover:bg-emerald-50"
                 >
-                  Close
+                  Cancel
                 </button>
-                <a
-                  href={`mailto:${selected.email}?subject=Re: your inquiry to Raman Green EV`}
-                  className="rounded-full px-5 py-2.5 text-sm bg-[#064E3B] text-white hover:bg-[#043428]"
+                <button
+                  data-testid="admin-confirm-delete"
+                  onClick={() =>
+                    confirmDelete === "bulk"
+                      ? deleteSelected()
+                      : deleteOne(confirmDelete)
+                  }
+                  className="rounded-full px-5 py-2.5 text-sm bg-red-600 text-white hover:bg-red-700 inline-flex items-center gap-2"
                 >
-                  Reply via email
-                </a>
+                  <Trash2 className="h-4 w-4" /> Yes, delete
+                </button>
               </div>
             </motion.div>
           </motion.div>

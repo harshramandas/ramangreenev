@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import axios from "axios";
 import { motion } from "framer-motion";
 import { Phone, Mail, MapPin, Send, Loader2 } from "lucide-react";
@@ -13,7 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MODELS } from "@/lib/models";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 
@@ -33,6 +32,14 @@ export const ContactSection = () => {
     message: "",
   });
   const [loading, setLoading] = useState(false);
+  const [models, setModels] = useState([]);
+
+  useEffect(() => {
+    axios
+      .get(`${API}/models`)
+      .then((r) => setModels(r.data || []))
+      .catch(() => setModels([]));
+  }, []);
 
   const update = (k) => (e) =>
     setForm((s) => ({ ...s, [k]: e.target ? e.target.value : e }));
@@ -226,7 +233,7 @@ export const ContactSection = () => {
                     <SelectValue placeholder="Select a model" />
                   </SelectTrigger>
                   <SelectContent>
-                    {MODELS.map((m) => (
+                    {models.map((m) => (
                       <SelectItem key={m.id} value={m.name}>
                         {m.name} · {m.category}
                       </SelectItem>
