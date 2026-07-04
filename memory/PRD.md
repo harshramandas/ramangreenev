@@ -48,3 +48,10 @@ Landing page for Raman Green EV Pvt Ltd to display EV models and grow brand visi
 
 ## Admin credentials
 - Passcode: `ramangreen2026` (stored in `/app/backend/.env` as `ADMIN_PASSCODE`, tracked in `/app/memory/test_credentials.md`)
+
+## Iteration 3 (2026-12-04)
+- Backend `/api/admin/inquiries` now paginated + searchable: query params `page` (default 1), `page_size` (default 20, max 200), `q` (matches name/email/phone/message/model, case-insensitive)
+- Returns `{ items, total, page, page_size, total_pages }`
+- New `/api/admin/inquiries/export.csv?q=` streams a CSV attachment of all matching inquiries (respects same filter as list, no pagination)
+- Frontend Admin page updated: debounced search box (350ms), page-size selector (10/20/50/100), Prev / Next / "Page X of Y" pagination, "Export CSV" button in header
+- Verified end-to-end via seeded data (36 total inquiries, 2 pages at size 20)

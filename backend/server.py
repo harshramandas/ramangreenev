@@ -1,8 +1,11 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Query
+from fastapi.responses import StreamingResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 import os
+import io
+import csv
 import logging
 import re
 from pathlib import Path
@@ -137,16 +140,107 @@ async def require_admin(authorization: Optional[str] = Header(default=None)):
 
 @api_router.get(
     "/admin/inquiries",
-    response_model=List[ContactInquiry],
     dependencies=[Depends(require_admin)],
 )
-async def admin_list_inquiries(limit: int = 500):
-    limit = max(1, min(limit, 1000))
-    items = await db.contact_inquiries.find({}, {"_id": 0}).sort("created_at", -1).to_list(limit)
+async def admin_list_inquiries(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=200),
+    q: Optional[str] = None,
+):
+    """Paginated + searchable list of inquiries.
+
+    Returns { items, total, page, page_size, total_pages }.
+    """
+    mongo_filter = _build_search_filter(q)
+    total = await db.contact_inquiries.count_documents(mongo_filter)
+    skip = (page - 1) * page_size
+    cursor = (
+        db.contact_inquiries.find(mongo_filter, {"_id": 0})
+        .sort("created_at", -1)
+        .skip(skip)
+        .limit(page_size)
+    )
+    items = await cursor.to_list(page_size)
     for it in items:
-        if isinstance(it.get('created_at'), str):
-            it['created_at'] = datetime.fromisoformat(it['created_at'])
-    return items
+        if isinstance(it.get("created_at"), str):
+            it["created_at"] = datetime.fromisoformat(it["created_at"])
+    total_pages = max(1, (total + page_size - 1) // page_size) if total else 0
+    return {
+        "items": [ContactInquiry(**it).model_dump(mode="json") for it in items],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages,
+    }
+
+
+def _build_search_filter(q: Optional[str]) -> dict:
+    if not q or not q.strip():
+        return {}
+    esc = re.escape(q.strip())
+    rx = {"$regex": esc, "$options": "i"}
+    return {
+        "$or": [
+            {"name": rx},
+            {"email": rx},
+            {"phone": rx},
+            {"message": rx},
+            {"interested_model": rx},
+        ]
+    }
+
+
+@api_router.get(
+    "/admin/inquiries/export.csv",
+    dependencies=[Depends(require_admin)],
+)
+async def admin_export_inquiries_csv(q: Optional[str] = None):
+    mongo_filter = _build_search_filter(q)
+    cursor = (
+        db.contact_inquiries.find(mongo_filter, {"_id": 0}).sort("created_at", -1)
+    )
+    items = await cursor.to_list(100000)
+
+    def _iter_csv():
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(
+            [
+                "Created At (UTC)",
+                "Name",
+                "Email",
+                "Phone",
+                "Interested Model",
+                "Message",
+                "ID",
+            ]
+        )
+        yield buffer.getvalue()
+        buffer.seek(0)
+        buffer.truncate(0)
+        for it in items:
+            created = it.get("created_at") or ""
+            writer.writerow(
+                [
+                    created,
+                    it.get("name", ""),
+                    it.get("email", ""),
+                    it.get("phone", "") or "",
+                    it.get("interested_model", "") or "",
+                    (it.get("message", "") or "").replace("\r\n", "\n"),
+                    it.get("id", ""),
+                ]
+            )
+            yield buffer.getvalue()
+            buffer.seek(0)
+            buffer.truncate(0)
+
+    filename = f"raman-green-ev-inquiries-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}.csv"
+    return StreamingResponse(
+        _iter_csv(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 # Include the router in the main app

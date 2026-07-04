@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -12,13 +12,24 @@ import {
   Loader2,
   Inbox,
   ExternalLink,
+  ChevronLeft,
+  ChevronRight,
+  Download,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const API = `${process.env.REACT_APP_BACKEND_URL}/api`;
 const STORAGE_KEY = "rge_admin_key";
+const DEFAULT_PAGE_SIZE = 20;
 
 export default function Admin() {
   const [passcode, setPasscode] = useState(
@@ -26,36 +37,73 @@ export default function Admin() {
   );
   const [authed, setAuthed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [inquiries, setInquiries] = useState([]);
+  const [exporting, setExporting] = useState(false);
+
+  const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [totalPages, setTotalPages] = useState(0);
+
+  const [rawQuery, setRawQuery] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(null);
+  const debounceRef = useRef(null);
 
-  const fetchInquiries = async (key) => {
-    setLoading(true);
-    try {
-      const { data } = await axios.get(`${API}/admin/inquiries`, {
-        headers: { Authorization: `Bearer ${key}` },
-      });
-      setInquiries(data);
-      setAuthed(true);
-      sessionStorage.setItem(STORAGE_KEY, key);
-    } catch (err) {
-      const status = err?.response?.status;
-      if (status === 401) {
-        toast.error("Wrong passcode");
-        sessionStorage.removeItem(STORAGE_KEY);
-        setAuthed(false);
-      } else {
-        toast.error("Could not load inquiries");
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Debounce search input -> query (which drives fetch + resets page)
   useEffect(() => {
-    if (passcode) fetchInquiries(passcode);
+    clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setQuery(rawQuery.trim());
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(debounceRef.current);
+  }, [rawQuery]);
+
+  const fetchInquiries = useCallback(
+    async ({ key, p = page, ps = pageSize, q = query } = {}) => {
+      const authKey = key ?? passcode;
+      if (!authKey) return;
+      setLoading(true);
+      try {
+        const params = { page: p, page_size: ps };
+        if (q) params.q = q;
+        const { data } = await axios.get(`${API}/admin/inquiries`, {
+          headers: { Authorization: `Bearer ${authKey}` },
+          params,
+        });
+        setItems(data.items || []);
+        setTotal(data.total || 0);
+        setTotalPages(data.total_pages || 0);
+        setPage(data.page || 1);
+        setPageSize(data.page_size || DEFAULT_PAGE_SIZE);
+        setAuthed(true);
+        sessionStorage.setItem(STORAGE_KEY, authKey);
+      } catch (err) {
+        const status = err?.response?.status;
+        if (status === 401) {
+          toast.error("Wrong passcode");
+          sessionStorage.removeItem(STORAGE_KEY);
+          setAuthed(false);
+        } else {
+          toast.error("Could not load inquiries");
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [passcode, page, pageSize, query],
+  );
+
+  // Fetch on load if we have a stored passcode
+  useEffect(() => {
+    if (passcode && !authed) fetchInquiries({ key: passcode });
   }, []);
+
+  // Refetch when page / pageSize / query change (only if already authed)
+  useEffect(() => {
+    if (authed) fetchInquiries();
+  }, [page, pageSize, query, authed]);
 
   const handleLogin = (e) => {
     e.preventDefault();
@@ -63,32 +111,51 @@ export default function Admin() {
       toast.error("Enter your admin passcode");
       return;
     }
-    fetchInquiries(passcode.trim());
+    fetchInquiries({ key: passcode.trim(), p: 1 });
   };
 
   const handleLogout = () => {
     sessionStorage.removeItem(STORAGE_KEY);
     setAuthed(false);
-    setInquiries([]);
+    setItems([]);
     setPasscode("");
   };
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return inquiries;
-    return inquiries.filter((i) =>
-      [i.name, i.email, i.phone, i.message, i.interested_model]
-        .filter(Boolean)
-        .some((v) => v.toLowerCase().includes(q)),
-    );
-  }, [inquiries, query]);
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const params = query ? { q: query } : {};
+      const res = await axios.get(`${API}/admin/inquiries/export.csv`, {
+        headers: { Authorization: `Bearer ${passcode}` },
+        params,
+        responseType: "blob",
+      });
+      const disposition = res.headers["content-disposition"] || "";
+      const match = disposition.match(/filename="?([^"]+)"?/i);
+      const filename = match?.[1] || "inquiries.csv";
+      const blob = new Blob([res.data], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success("CSV exported");
+    } catch {
+      toast.error("Export failed");
+    } finally {
+      setExporting(false);
+    }
+  };
 
-  const stats = useMemo(() => {
-    const total = inquiries.length;
-    const withPhone = inquiries.filter((i) => i.phone).length;
-    const withModel = inquiries.filter((i) => i.interested_model).length;
-    return { total, withPhone, withModel };
-  }, [inquiries]);
+  const pageRange = useMemo(() => {
+    if (!total) return "0";
+    const from = (page - 1) * pageSize + 1;
+    const to = Math.min(page * pageSize, total);
+    return `${from}–${to}`;
+  }, [page, pageSize, total]);
 
   if (!authed) {
     return (
@@ -158,6 +225,9 @@ export default function Admin() {
     );
   }
 
+  const withPhoneCount = items.filter((i) => i.phone).length;
+  const withModelCount = items.filter((i) => i.interested_model).length;
+
   return (
     <div
       data-testid="admin-dashboard"
@@ -181,8 +251,21 @@ export default function Admin() {
           </div>
           <div className="flex items-center gap-2">
             <button
+              data-testid="admin-export-csv-button"
+              onClick={handleExport}
+              disabled={exporting || total === 0}
+              className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm border border-emerald-900/10 hover:bg-emerald-50 transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {exporting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              Export CSV
+            </button>
+            <button
               data-testid="admin-refresh-button"
-              onClick={() => fetchInquiries(passcode)}
+              onClick={() => fetchInquiries()}
               className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm border border-emerald-900/10 hover:bg-emerald-50 transition"
             >
               <RefreshCw
@@ -207,9 +290,12 @@ export default function Admin() {
         {/* Stats */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
           {[
-            { label: "Total inquiries", value: stats.total },
-            { label: "With phone", value: stats.withPhone },
-            { label: "Interested in a model", value: stats.withModel },
+            { label: query ? "Matching inquiries" : "Total inquiries", value: total },
+            { label: "With phone (this page)", value: withPhoneCount },
+            {
+              label: "Interested in a model (this page)",
+              value: withModelCount,
+            },
           ].map((s) => (
             <div
               key={s.label}
@@ -225,24 +311,50 @@ export default function Admin() {
           ))}
         </div>
 
-        {/* Search */}
-        <div className="relative mb-6">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#475569]" />
-          <input
-            data-testid="admin-search-input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, email, phone, message or model..."
-            className="w-full h-12 pl-11 pr-4 rounded-2xl border border-emerald-900/10 bg-white outline-none focus:ring-2 focus:ring-[#064E3B]/40 text-sm"
-          />
+        {/* Toolbar */}
+        <div className="flex flex-col sm:flex-row gap-3 sm:items-center mb-6">
+          <div className="relative flex-1">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#475569]" />
+            <input
+              data-testid="admin-search-input"
+              value={rawQuery}
+              onChange={(e) => setRawQuery(e.target.value)}
+              placeholder="Search by name, email, phone, message or model..."
+              className="w-full h-12 pl-11 pr-4 rounded-2xl border border-emerald-900/10 bg-white outline-none focus:ring-2 focus:ring-[#064E3B]/40 text-sm"
+            />
+          </div>
+          <div className="flex items-center gap-2 text-xs text-[#475569]">
+            <span className="uppercase tracking-[0.2em]">Per page</span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={(v) => {
+                setPageSize(Number(v));
+                setPage(1);
+              }}
+            >
+              <SelectTrigger
+                data-testid="admin-page-size-select"
+                className="h-10 w-24 rounded-full border-emerald-900/10 bg-white"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {[10, 20, 50, 100].map((n) => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         {/* List */}
-        {loading && inquiries.length === 0 ? (
+        {loading && items.length === 0 ? (
           <div className="h-64 grid place-items-center text-[#475569]">
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
-        ) : filtered.length === 0 ? (
+        ) : items.length === 0 ? (
           <div
             data-testid="admin-empty-state"
             className="h-64 grid place-items-center bg-white rounded-3xl border border-emerald-900/5 text-center px-6"
@@ -252,73 +364,115 @@ export default function Admin() {
                 <Inbox className="h-5 w-5 text-[#064E3B]" />
               </div>
               <p className="font-display font-bold text-lg">
-                No inquiries yet
+                {query ? "No matching inquiries" : "No inquiries yet"}
               </p>
               <p className="text-sm text-[#475569] mt-1">
-                Submissions from the landing page contact form will appear
-                here.
+                {query
+                  ? "Try adjusting your search terms."
+                  : "Submissions from the landing page contact form will appear here."}
               </p>
             </div>
           </div>
         ) : (
-          <div
-            data-testid="admin-inquiries-list"
-            className="grid grid-cols-1 lg:grid-cols-2 gap-4"
-          >
-            {filtered.map((it) => (
-              <motion.article
-                key={it.id}
-                data-testid="admin-inquiry-card"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                onClick={() => setSelected(it)}
-                className="cursor-pointer bg-white border border-emerald-900/5 rounded-2xl p-6 hover:shadow-lg hover:-translate-y-0.5 transition-all"
-              >
-                <div className="flex items-start justify-between gap-4 mb-3">
-                  <div>
-                    <h3 className="font-display font-bold text-lg text-[#022C22]">
-                      {it.name}
-                    </h3>
-                    <p className="text-xs text-[#475569] mt-0.5">
-                      {new Date(it.created_at).toLocaleString("en-IN", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </p>
+          <>
+            <div
+              data-testid="admin-inquiries-list"
+              className="grid grid-cols-1 lg:grid-cols-2 gap-4"
+            >
+              {items.map((it) => (
+                <motion.article
+                  key={it.id}
+                  data-testid="admin-inquiry-card"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  onClick={() => setSelected(it)}
+                  className="cursor-pointer bg-white border border-emerald-900/5 rounded-2xl p-6 hover:shadow-lg hover:-translate-y-0.5 transition-all"
+                >
+                  <div className="flex items-start justify-between gap-4 mb-3">
+                    <div>
+                      <h3 className="font-display font-bold text-lg text-[#022C22]">
+                        {it.name}
+                      </h3>
+                      <p className="text-xs text-[#475569] mt-0.5">
+                        {new Date(it.created_at).toLocaleString("en-IN", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </p>
+                    </div>
+                    {it.interested_model && (
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-[#064E3B] text-[11px] font-semibold uppercase tracking-wider">
+                        <Bike className="h-3 w-3" />
+                        {it.interested_model}
+                      </span>
+                    )}
                   </div>
-                  {it.interested_model && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-[#064E3B] text-[11px] font-semibold uppercase tracking-wider">
-                      <Bike className="h-3 w-3" />
-                      {it.interested_model}
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-3 text-sm text-[#475569] mb-3">
-                  <a
-                    href={`mailto:${it.email}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1.5 hover:text-[#064E3B]"
-                  >
-                    <Mail className="h-3.5 w-3.5" />
-                    {it.email}
-                  </a>
-                  {it.phone && (
+                  <div className="flex flex-wrap items-center gap-3 text-sm text-[#475569] mb-3">
                     <a
-                      href={`tel:${it.phone.replace(/\s/g, "")}`}
+                      href={`mailto:${it.email}`}
                       onClick={(e) => e.stopPropagation()}
                       className="inline-flex items-center gap-1.5 hover:text-[#064E3B]"
                     >
-                      <Phone className="h-3.5 w-3.5" />
-                      {it.phone}
+                      <Mail className="h-3.5 w-3.5" />
+                      {it.email}
                     </a>
-                  )}
-                </div>
-                <p className="text-sm text-[#022C22] line-clamp-2">
-                  {it.message}
-                </p>
-              </motion.article>
-            ))}
-          </div>
+                    {it.phone && (
+                      <a
+                        href={`tel:${it.phone.replace(/\s/g, "")}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="inline-flex items-center gap-1.5 hover:text-[#064E3B]"
+                      >
+                        <Phone className="h-3.5 w-3.5" />
+                        {it.phone}
+                      </a>
+                    )}
+                  </div>
+                  <p className="text-sm text-[#022C22] line-clamp-2">
+                    {it.message}
+                  </p>
+                </motion.article>
+              ))}
+            </div>
+
+            {/* Pagination */}
+            <div
+              data-testid="admin-pagination"
+              className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 bg-white border border-emerald-900/5 rounded-2xl px-6 py-4"
+            >
+              <p className="text-sm text-[#475569]">
+                Showing <span className="font-semibold text-[#022C22]">{pageRange}</span>{" "}
+                of <span className="font-semibold text-[#022C22]">{total}</span>
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  data-testid="admin-page-prev-button"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 h-9 px-3 rounded-full border border-emerald-900/10 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed text-sm"
+                >
+                  <ChevronLeft className="h-4 w-4" /> Prev
+                </button>
+                <span
+                  data-testid="admin-page-indicator"
+                  className="text-sm px-3 py-1.5 rounded-full bg-[#F8FAFC] border border-emerald-900/10"
+                >
+                  Page{" "}
+                  <span className="font-semibold text-[#022C22]">{page}</span> of{" "}
+                  <span className="font-semibold text-[#022C22]">
+                    {Math.max(1, totalPages)}
+                  </span>
+                </span>
+                <button
+                  data-testid="admin-page-next-button"
+                  disabled={page >= totalPages || loading}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 h-9 px-3 rounded-full border border-emerald-900/10 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed text-sm"
+                >
+                  Next <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </main>
 
