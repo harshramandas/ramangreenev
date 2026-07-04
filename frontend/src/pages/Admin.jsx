@@ -29,7 +29,6 @@ import AdminLogin from "@/components/admin/AdminLogin";
 import {
   adminApi,
   getAdminKey,
-  authHeaders,
   clearAdminKey,
 } from "@/lib/adminApi";
 

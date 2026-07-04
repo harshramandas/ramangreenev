@@ -55,3 +55,16 @@ Landing page for Raman Green EV Pvt Ltd to display EV models and grow brand visi
 - New `/api/admin/inquiries/export.csv?q=` streams a CSV attachment of all matching inquiries (respects same filter as list, no pagination)
 - Frontend Admin page updated: debounced search box (350ms), page-size selector (10/20/50/100), Prev / Next / "Page X of Y" pagination, "Export CSV" button in header
 - Verified end-to-end via seeded data (36 total inquiries, 2 pages at size 20)
+
+## Iteration 4 (2026-12-04)
+- Rate limit `POST /api/contact` at 5/hour per client IP (slowapi in-memory storage)
+- Inquiry status labels: `new` | `contacted` | `converted` with per-status counts on list endpoint
+- Date-range filter (`date_from`, `date_to` ISO 8601) on list + CSV export endpoints; CSV now includes a Status column
+- Bulk delete: `POST /api/admin/inquiries/bulk-delete {ids:[...]}` + single `DELETE /api/admin/inquiries/{id}`
+- Full model CRUD + reorder:
+  - Public `GET /api/models` (active only, sorted by position)
+  - Admin `GET/POST/PATCH/DELETE /api/admin/models` + `POST /api/admin/models/reorder`
+  - Idempotent seed of 6 default vehicle models on first startup
+- New `/admin/models` React page: add/edit/delete/hide/toggle-active/reorder via up-down arrows, with live preview card
+- Landing page `ModelsSection` + contact form dropdown now read from `/api/models`
+- Testing agent: 100% pass (14 backend pytests + full Playwright UI walkthrough)
