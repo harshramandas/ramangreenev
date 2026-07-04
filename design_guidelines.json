@@ -1,0 +1,85 @@
+{
+  "theme_archetype": {
+    "name": "Archetype 1: Organic & Earthy + Archetype 4 (High-Contrast Structure)",
+    "mode": "Light Theme",
+    "rationale": "Combines the sustainable, trust-building greens of Archetype 1 with the precision, cleanliness, and authority of an automotive brand (Archetype 4)."
+  },
+  "brand_colors": {
+    "primary": "#064E3B",
+    "primary_light": "#10B981",
+    "background_main": "#F8FAFC",
+    "background_card": "#FFFFFF",
+    "text_main": "#022C22",
+    "text_muted": "#475569",
+    "accent": "#059669",
+    "rationale": "A palette built around Forest Green and Leaf Green for an eco-friendly EV vibe, paired with stark whites and off-whites for premium product showcasing."
+  },
+  "typography": {
+    "heading": "Cabinet Grotesk",
+    "body": "Manrope",
+    "rationale": "Cabinet Grotesk offers an authoritative, bold, 'electric automotive' feel for display text. Manrope provides crisp, geometric legibility for functional text."
+  },
+  "layout_blueprint": {
+    "navigation": {
+      "style": "Glassmorphism sticky header (backdrop-blur-xl bg-white/80 border-b border-white/20).",
+      "links": ["Models", "About", "Contact"]
+    },
+    "hero_scroll_video": {
+      "concept": "Cinematic Scroll Scrubbing",
+      "structure": "Create a tall scrollable container (e.g., h-[300vh]). Inside, use a sticky full-screen block containing the <video> element. As the user scrolls through the 300vh container, track scroll progress (0 to 1) and map it to the video's currentTime (0 to duration).",
+      "visuals": "Overlay large minimal typography (e.g., 'Zero Emissions', 'The Future of Mobility') that fades in/out based on specific scroll breakpoints.",
+      "video_assets": [
+        "https://customer-assets.emergentagent.com/job_a4fe8d17-9f80-4ef9-89b0-2c7a9450daee/artifacts/ks2enbau_try_again_but_don_t_add_any_te.mp4",
+        "https://customer-assets.emergentagent.com/job_a4fe8d17-9f80-4ef9-89b0-2c7a9450daee/artifacts/ybjqngks_remove_all_background_and_crea.mp4"
+      ]
+    },
+    "models_showcase": {
+      "layout": "Grid layout (grid-cols-1 md:grid-cols-2 lg:grid-cols-3) with generous gap-8 padding.",
+      "card_style": "Minimalist premium cards. White background (bg-white), soft shadow (shadow-lg) on hover, smooth upward lift (-translate-y-2) on hover. Large product image with bold model name left-aligned below. No long descriptions.",
+      "padding": "Internal padding of p-6 or p-8 inside cards."
+    },
+    "about_section": {
+      "layout": "Split 50/50 layout (grid-cols-1 lg:grid-cols-2). Text on the left with large H2 and generous tracking. Manufacturing image on the right with soft rounded corners (rounded-3xl). Generous vertical padding (py-32)."
+    },
+    "contact_section": {
+      "layout": "Bento-style or split grid layout. Left side: Clean contact form. Right side: Information cards highlighting Phone, Email, and Address.",
+      "contact_details": {
+        "phone": "+91 9875319098",
+        "email": "raman42hm@gmail.com",
+        "address": "42, Janata Sarani, Nikita Nibas Block A 3rd Floor, Hindmotor, Hooghly - 712233"
+      }
+    },
+    "footer": {
+      "style": "Dark contrasting footer (bg-[#022C22] text-white). Massive 'Raman Green EV' text and basic links."
+    }
+  },
+  "media_assets": {
+    "images": {
+      "scooter_fallback": "https://images.unsplash.com/photo-1684938165113-de976f24f6d6?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzOTB8MHwxfHNlYXJjaHwxfHxlbGVjdHJpYyUyMHNjb290ZXIlMjB3aGl0ZSUyMGJhY2tncm91bmR8ZW58MHx8fHwxNzgzMTUyMjE5fDA&ixlib=rb-4.1.0&q=85",
+      "threewheeler_fallback": "https://images.pexels.com/photos/11698756/pexels-photo-11698756.jpeg",
+      "about_manufacturing": "https://images.unsplash.com/photo-1716643863806-989dd76ae093?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njd8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBlY28lMjBmcmllbmRseSUyMG1hbnVmYWN0dXJpbmclMjBmYWNpbGl0eXxlbnwwfHx8fDE3ODMxNTIyMjB8MA&ixlib=rb-4.1.0&q=85"
+    }
+  },
+  "motion_and_interactions": {
+    "scroll_video_logic": "Use Framer Motion's useScroll hook or native intersection observer with requestAnimationFrame to smoothly tie window scroll to the <video> currentTime attribute.",
+    "hover_states": "Buttons should use scale-105 transform with a subtle shadow glow. Model cards lift up, and their inner image scales slightly (scale-105) inside a hidden overflow container.",
+    "entrance_animations": "Staggered fade-up (opacity 0 to 1, y: 20 to 0) for model cards using Framer Motion."
+  },
+  "components_to_use": [
+    "framer-motion for page transitions and scroll video effects",
+    "lucide-react for iconography",
+    "Shadcn UI Input, Textarea, Button, Form for the Contact Section (highly customized to remove the default Vercel aesthetic)"
+  ],
+  "accessibility_and_testing": {
+    "contrast": "Ensure white text over green buttons and backgrounds meets at least 4.5:1 ratio.",
+    "test_ids": {
+      "nav_models": "data-testid='nav-models-link'",
+      "nav_about": "data-testid='nav-about-link'",
+      "nav_contact": "data-testid='nav-contact-link'",
+      "hero_video": "data-testid='hero-scroll-video'",
+      "model_card": "data-testid='model-card'",
+      "contact_form": "data-testid='contact-form'",
+      "contact_submit": "data-testid='contact-submit-button'"
+    }
+  }
+}
