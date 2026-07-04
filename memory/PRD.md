@@ -1,0 +1,41 @@
+# Raman Green EV Pvt Ltd — Landing Page
+
+## Original Problem Statement
+Landing page for Raman Green EV Pvt Ltd to display EV models and grow brand visibility. Should include a scroll-triggered video effect using two uploaded product videos, then a models showcase.
+
+## Product Requirements
+- Single-page landing site (React + FastAPI + MongoDB)
+- Green + white brand aesthetic (Forest Green #064E3B, Accent #059669)
+- Cabinet Grotesk (display) + Manrope (body) typography
+- Sections: Hero (scroll-scrubbed video) + Models + About + Contact + Footer
+- Working contact form persisted to MongoDB
+
+## Personas
+- Prospective customers (Indian urban commuters exploring EVs)
+- Dealers / distributors seeking partnership
+- Investors / press evaluating brand
+
+## Core Requirements
+- Cinematic scroll-scrubbed hero: 300vh wrapper, sticky video, currentTime tied to scroll progress via Framer Motion (rAF-throttled to avoid range-request thrash)
+- 6 model cards (RGE-01, RGE-02, RGE-03, RGE-04 scooters + SX-5 Passenger, SX-5 Cargo 3-wheelers)
+- About section with 3 pillars + looping ambient video + manufacturing photo collage
+- Contact section: form (name, email, phone, interested_model, message) + info cards (phone, email, address)
+- Backend endpoints under /api: `/`, `/status` (existing), `/contact` (POST + GET)
+
+## What's Been Implemented (2026-12-04)
+- Backend `/api/contact` POST + GET with Pydantic validation (email, phone regex, min lengths); persisted in `contact_inquiries` MongoDB collection
+- Frontend landing at `/` with Navbar, ScrollVideoHero, ModelsSection, AboutSection, ContactSection, Footer
+- Sonner toasts for contact form success/error
+- Design tokens applied in index.css (green + white palette, Cabinet Grotesk + Manrope fonts)
+- 100% backend + frontend tests passing (iteration_1)
+
+## Known Environment Note
+- Video playback in Playwright's default Chromium fails (no H.264 codec). Works in real Chrome/Safari/Firefox.
+
+## Backlog / Next Actions
+- P1: Email notification on new inquiry (via Resend)
+- P1: Admin dashboard route to view submitted inquiries
+- P2: Individual model detail pages (specs, gallery, brochure download)
+- P2: Test-ride booking calendar
+- P2: Multi-language (Bengali + Hindi) toggle
+- P2: SEO metadata + Open Graph tags + sitemap
