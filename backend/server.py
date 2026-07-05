@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Query, Request
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, Header, Query, Request, UploadFile, File
 from fastapi.responses import StreamingResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, ConfigDict, EmailStr, field_validator
 from typing import List, Optional, Literal
 import uuid
 from datetime import datetime, timezone
-
+import boto3
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -25,6 +25,16 @@ load_dotenv(ROOT_DIR / '.env')
 mongo_url = os.environ['MONGO_URL']
 client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
+
+s3 = boto3.client(
+    "s3",
+    aws_access_key_id=os.environ["AWS_ACCESS_KEY_ID"],
+    aws_secret_access_key=os.environ["AWS_SECRET_ACCESS_KEY"],
+    region_name=os.environ["AWS_REGION"],
+)
+
+S3_BUCKET = os.environ["S3_BUCKET"]
+CDN_URL = os.environ["CDN_URL"]
 
 # Rate limiter (per client IP; uses X-Forwarded-For via get_remote_address)
 limiter = Limiter(key_func=get_remote_address, default_limits=[])
@@ -43,6 +53,7 @@ logger = logging.getLogger(__name__)
 api_router = APIRouter(prefix="/api")
 
 InquiryStatus = Literal["new", "contacted", "converted"]
+
 
 
 # ---------- Models ----------
@@ -93,13 +104,14 @@ class InquiryStatusUpdate(BaseModel):
 class BulkDelete(BaseModel):
     ids: List[str] = Field(min_length=1, max_length=500)
 
-
 class VehicleModelBase(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     category: str = Field(min_length=1, max_length=60)
     tint: str = Field(pattern=r"^#[0-9a-fA-F]{3,8}$")
     accent: str = Field(pattern=r"^#[0-9a-fA-F]{3,8}$")
     image_url: str = Field(min_length=4, max_length=1500)
+    image_key: Optional[str] = None
+    description: Optional[str] = None
     active: bool = True
 
 
@@ -113,7 +125,9 @@ class VehicleModelUpdate(BaseModel):
     tint: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{3,8}$")
     accent: Optional[str] = Field(default=None, pattern=r"^#[0-9a-fA-F]{3,8}$")
     image_url: Optional[str] = Field(default=None, min_length=4, max_length=1500)
+    image_key: Optional[str] = None
     active: Optional[bool] = None
+    description: Optional[str] = None
 
 
 class VehicleModel(VehicleModelBase):
@@ -409,6 +423,71 @@ async def admin_create_model(payload: VehicleModelCreate):
     await db.vehicle_models.insert_one(doc)
     return model
 
+@api_router.post(
+    "/admin/upload-image",
+    dependencies=[Depends(require_admin)]
+)
+async def upload_image(file: UploadFile = File(...)):
+
+    if not file.content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only image files are allowed"
+        )
+
+    ALLOWED = {
+        "jpg",
+        "jpeg",
+        "png",
+        "webp",
+        "gif"
+    }
+
+    if "." not in file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid filename"
+        )
+
+    ext = file.filename.rsplit(".", 1)[1].lower()
+
+    if ext not in ALLOWED:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported image format"
+        )
+
+    now = datetime.now(timezone.utc)
+
+    key = (
+        f"models/"
+        f"{now.year}/"
+        f"{now.month:02d}/"
+        f"{uuid.uuid4()}.{ext}"
+    )
+
+    try:
+        s3.upload_fileobj(
+            file.file,
+            S3_BUCKET,
+            key,
+            ExtraArgs={
+                "ContentType": file.content_type
+            }
+        )
+
+    except Exception:
+        logger.exception("S3 upload failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Image upload failed"
+        )
+
+    return {
+        "url": f"{CDN_URL}/{key}",
+        "key": key
+    }
+
 
 @api_router.patch(
     "/admin/models/{model_id}",
@@ -437,6 +516,33 @@ async def admin_update_model(model_id: str, payload: VehicleModelUpdate):
     dependencies=[Depends(require_admin)],
 )
 async def admin_delete_model(model_id: str):
+    def delete_s3_file(key: str):
+        try:
+            s3.delete_object(
+                Bucket=S3_BUCKET,
+                Key=key
+            )
+        except Exception:
+            logger.exception("Failed deleting S3 object")
+
+    # Find the model first
+    model = await db.vehicle_models.find_one({"id": model_id})
+
+    if not model:
+        raise HTTPException(
+            status_code=404,
+            detail="Model not found"
+        )
+
+     # Backwards compatibility with old records
+    if not key:
+        image_url = model.get("image_url", "")
+        if image_url.startswith(CDN_URL):
+            key = image_url.replace(f"{CDN_URL}/", "")
+
+    if key:
+        delete_s3_file(key)
+        
     result = await db.vehicle_models.delete_one({"id": model_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Model not found")
