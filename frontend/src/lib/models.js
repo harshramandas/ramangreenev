@@ -60,9 +60,9 @@ export const MODELS = [
 ];
 
 export const HERO_VIDEOS = [
-  "https://customer-assets.emergentagent.com/job_a4fe8d17-9f80-4ef9-89b0-2c7a9450daee/artifacts/ks2enbau_try_again_but_don_t_add_any_te.mp4",
-  "https://customer-assets.emergentagent.com/job_a4fe8d17-9f80-4ef9-89b0-2c7a9450daee/artifacts/ybjqngks_remove_all_background_and_crea.mp4",
+  "https://ramangreenev.s3.ap-south-1.amazonaws.com/hero/try_again_but_don_t_add_any_te.mp4",
+  "https://ramangreenev.s3.ap-south-1.amazonaws.com/hero/remove_all_background_and_crea.mp4",
 ];
 
 export const ABOUT_IMAGE =
-  "https://images.unsplash.com/photo-1716643863806-989dd76ae093?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njd8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBlY28lMjBmcmllbmRseSUyMG1hbnVmYWN0dXJpbmclMjBmYWNpbGl0eXxlbnwwfHx8fDE3ODMxNTIyMjB8MA&ixlib=rb-4.1.0&q=85";
+  "https://ramangreenev.s3.ap-south-1.amazonaws.com/logos/DP.png";

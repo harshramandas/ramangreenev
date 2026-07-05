@@ -58,11 +58,11 @@ export const Footer = () => {
           </div>
         </div>
 
-        <div className="pt-10">
+        {/* <div className="pt-10">
           <h3 className="font-display font-bold text-[16vw] leading-none tracking-tighter text-white/5 select-none whitespace-nowrap overflow-hidden">
             RAMAN GREEN EV
           </h3>
-        </div>
+        </div> */}
 
         <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-white/50">
           <p>

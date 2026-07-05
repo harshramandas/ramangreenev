@@ -85,12 +85,17 @@ export const ModelsSection = () => {
                     src={m.image_url}
                     alt={m.name}
                     loading="lazy"
-                    className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    onLoad={() => console.log("Loaded:", m.image_url)}
+                    onError={(e) => {
+                      console.log("Failed:", m.image_url);
+                      console.log(e);
+                    }}
+                    className=" inset-0 h-full w-full object-contain p-4 transition-transform duration-700 group-hover:scale-105"
                   />
-                  <div
+                  {/* <div
                     className="absolute inset-0 mix-blend-multiply opacity-40 pointer-events-none"
                     style={{ background: m.tint }}
-                  />
+                  /> */}
                   <div className="absolute top-4 left-4">
                     <span
                       className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/85 backdrop-blur text-[11px] font-semibold uppercase tracking-wider"

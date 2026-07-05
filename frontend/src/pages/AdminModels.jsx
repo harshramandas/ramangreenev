@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AdminNav from "@/components/admin/AdminNav";
 import AdminLogin from "@/components/admin/AdminLogin";
+import RichTextEditor from "@/components/ui/RichTextEditor";
 import { adminApi, getAdminKey, clearAdminKey } from "@/lib/adminApi";
 
 const EMPTY_MODEL = {
@@ -26,6 +27,7 @@ const EMPTY_MODEL = {
   category: "Electric Scooter",
   tint: "#064E3B",
   accent: "#6ee7b7",
+  description: "",
   image_url: "",
   active: true,
 };
@@ -34,18 +36,35 @@ const CATEGORY_OPTIONS = ["Electric Scooter", "3-Wheeler", "Electric Bike", "Oth
 
 function ModelForm({ initial, onCancel, onSave, saving }) {
   const [form, setForm] = useState({ ...EMPTY_MODEL, ...initial });
-  const isEdit = !!initial?.id;
+  const isEdit = Boolean(initial?.id);
+  const [imageFile, setImageFile] = useState(null);
 
+  const handleImageChange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      setImageFile(file);
+
+      setForm((prev) => ({
+          ...prev,
+          image_url: URL.createObjectURL(file),
+      }));
+  };
   const set = (k) => (e) =>
     setForm((s) => ({ ...s, [k]: e.target ? e.target.value : e }));
 
   const submit = (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.category.trim() || !form.image_url.trim()) {
-      toast.error("Name, category and image URL are required");
+    if (!form.name.trim() || !form.category.trim()) {
+      toast.error("Name and category are required");
       return;
     }
-    onSave(form);
+
+    if (!isEdit  && !imageFile) {
+      toast.error("Please choose an image");
+      return;
+    }
+    onSave(form, imageFile);
   };
 
   return (
@@ -103,20 +122,44 @@ function ModelForm({ initial, onCancel, onSave, saving }) {
 
       <div>
         <Label htmlFor="m-img" className="text-[#022C22] mb-2 block">
-          Image URL
+          Model Image
         </Label>
-        <Input
-          id="m-img"
-          data-testid="admin-model-image-input"
-          value={form.image_url}
-          onChange={set("image_url")}
-          placeholder="https://... (paste an image URL)"
-          required
-          className="h-11 rounded-xl border-emerald-900/10 bg-[#F8FAFC]"
-        />
-        <p className="text-[11px] text-[#475569] mt-1">
-          Tip: upload your photo to any image host (imgur, Cloudinary, Unsplash,
-          your own CDN) and paste the direct link here.
+
+        <label
+          htmlFor="m-img"
+          className="relative flex items-center justify-center w-full h-44 rounded-2xl border-2 border-dashed border-emerald-200 bg-[#F8FAFC] hover:bg-emerald-50 transition cursor-pointer overflow-hidden"
+        >
+          <input
+            id="m-img"
+            type="file"
+            accept="image/*"
+            onChange={handleImageChange}
+            className="hidden"
+          />
+
+          {form.image_url ? (
+            <img
+              src={form.image_url}
+              alt="Model preview"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <div className="flex flex-col items-center text-[#64748B]">
+              <ImageIcon className="h-8 w-8 mb-2" />
+              <span className="font-medium">
+                Click to upload an image
+              </span>
+              <span className="text-xs mt-1">
+                PNG, JPG or WEBP
+              </span>
+            </div>
+          )}
+        </label>
+
+        
+
+        <p className="text-[11px] text-[#475569] mt-2">
+          Tip: Upload a high-resolution image with a transparent background for the best appearance.
         </p>
       </div>
 
@@ -177,7 +220,21 @@ function ModelForm({ initial, onCancel, onSave, saving }) {
           Show on public landing page
         </span>
       </label>
+      <div>
+        <Label className="text-[#022C22] mb-2 block">
+          Description
+        </Label>
 
+        <RichTextEditor
+          value={form.description}
+          onChange={(html) =>
+            setForm((prev) => ({
+              ...prev,
+              description: html,
+            }))
+          }
+        />
+      </div>
       {form.image_url && (
         <div className="relative aspect-[4/3] rounded-2xl overflow-hidden border border-emerald-900/5"
              style={{ background: `linear-gradient(135deg, ${form.accent}55 0%, ${form.tint}22 100%)` }}>
@@ -250,24 +307,57 @@ export default function AdminModels() {
     if (authed) fetchModels();
   }, [authed, fetchModels]);
 
-  const save = async (form) => {
+  const save = async (form, imageFile) => {
     setSaving(true);
+
     try {
-      if (editing?.id) {
-        await adminApi.patch(`/admin/models/${editing.id}`, form);
-        toast.success("Model updated");
-      } else {
-        await adminApi.post("/admin/models", form);
-        toast.success("Model created");
-      }
-      setShowForm(false);
-      setEditing(null);
-      fetchModels();
+        const body = new FormData();
+
+        body.append("name", form.name);
+        body.append("category", form.category);
+        body.append("tint", form.tint);
+        body.append("accent", form.accent);
+        body.append("active", form.active);
+        body.append("description", form.description ?? "");
+        if (imageFile) {
+            body.append("image", imageFile);
+        }
+
+        if (editing?.id) {
+            await adminApi.patch(
+                `/admin/models/${editing.id}`,
+                body,
+                {
+                    headers: {
+                        "Content-Type": "multipart/form-data",
+                    },
+                }
+            );
+
+            toast.success("Model updated");
+        } else {
+            await adminApi.post(
+                "/admin/models",
+                body,
+                {
+                    headers: {
+                        "Content-Type": "multipart/form-data",
+                    },
+                }
+            );
+
+            toast.success("Model created");
+        }
+
+        setShowForm(false);
+        setEditing(null);
+
+        fetchModels();
     } catch (err) {
-      const detail = err?.response?.data?.detail;
-      toast.error(typeof detail === "string" ? detail : "Save failed");
+        const detail = err?.response?.data?.detail;
+        toast.error(typeof detail === "string" ? detail : "Save failed");
     } finally {
-      setSaving(false);
+        setSaving(false);
     }
   };
 
@@ -300,10 +390,21 @@ export default function AdminModels() {
 
   const toggleActive = async (m) => {
     try {
-      const { data } = await adminApi.patch(`/admin/models/${m.id}`, {
-        active: !m.active,
-      });
+      const body = new FormData();
+      body.append("active", (!m.active).toString());
+
+      const { data } = await adminApi.patch(
+        `/admin/models/${m.id}`,
+        body,
+        {
+          headers: {
+            "Content-Type": "multipart/form-data",
+          },
+        }
+      );
+
       setModels((s) => s.map((x) => (x.id === m.id ? data : x)));
+
       toast.success(data.active ? "Model published" : "Model hidden");
     } catch {
       toast.error("Update failed");
