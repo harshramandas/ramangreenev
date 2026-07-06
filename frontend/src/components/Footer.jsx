@@ -1,5 +1,5 @@
 import { Leaf } from "lucide-react";
-
+import { FaFacebookF, FaInstagram } from "react-icons/fa";
 export const Footer = () => {
   return (
     <footer
@@ -11,7 +11,13 @@ export const Footer = () => {
           <div className="lg:col-span-2">
             <div className="flex items-center gap-2 mb-4">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500 text-[#022C22]">
-                <Leaf className="h-4 w-4" strokeWidth={2.5} />
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm transition-transform duration-300 group-hover:rotate-12">
+                  <img
+                    src="./favicon/favicon-96x96.png"
+                    alt="Raman Green EV Logo"
+                    className="h-8 w-8 object-contain"
+                  />
+                </span>
               </span>
               <span className="font-display font-bold text-lg">
                 Raman Green EV Pvt Ltd
@@ -53,6 +59,29 @@ export const Footer = () => {
               <ul className="space-y-2 text-white/80">
                 <li>+91 9875319098</li>
                 <li className="break-all">raman42hm@gmail.com</li>
+                <li>
+                  <div className="flex items-center gap-4 mt-6">
+                    <a
+                      href="https://facebook.com/ramangreenev"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#A4D65E] hover:text-[#FFFFFF] transition"
+                      aria-label="Facebook"
+                    >
+                      <FaFacebookF size={22} />
+                    </a>
+
+                    <a
+                      href="https://instagram.com/ramangreenev"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#A4D65E] hover:text-[#FFFFFF] transition"
+                      aria-label="Instagram"
+                    >
+                      <FaInstagram size={22} />
+                    </a>
+                  </div>
+                </li>
               </ul>
             </div>
           </div>

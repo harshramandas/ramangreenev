@@ -71,7 +71,7 @@ export const ScrollVideoHero = () => {
     <section
       ref={wrapperRef}
       data-testid="hero-scroll-section"
-      className="relative h-[300vh] bg-[#F8FAFC]"
+      className="relative h-[300vh] bg-[#F5F5DC]"
     >
       <div className="sticky top-0 h-screen w-full overflow-hidden">
         {/* Video */}
@@ -87,7 +87,7 @@ export const ScrollVideoHero = () => {
           onLoadedMetadata={() => setVideoReady(true)}
           onLoadedData={() => setVideoReady(true)}
           onCanPlay={() => setVideoReady(true)}
-          className="absolute inset-0 h-full w-full object-cover bg-[#F8FAFC]"
+          className="absolute inset-0 h-full w-full object-cover bg-[#F5F5DC]"
         />
 
         {/* Subtle vignette */}
@@ -100,7 +100,7 @@ export const ScrollVideoHero = () => {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.6 }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/70 backdrop-blur-md border border-emerald-900/10 text-xs font-medium tracking-wider uppercase text-[#064E3B]"
+            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/70 backdrop-blur-md border border-emerald-900/10 text-xs font-medium tracking-wider uppercase text-[#2F441A]"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
             Raman Green EV Pvt Ltd
@@ -113,14 +113,14 @@ export const ScrollVideoHero = () => {
           className="absolute inset-0 flex items-center justify-center px-6"
         >
           <div className="text-center max-w-5xl">
-            <h1 className="font-display font-bold text-[#022C22] text-5xl sm:text-7xl lg:text-8xl leading-[0.95] tracking-tight">
+            <h1 className="font-display font-bold text-[#2F441A] text-5xl sm:text-7xl lg:text-8xl leading-[0.95] tracking-tight">
               The future
               <br />
               rides
-              <span className="italic font-medium text-[#059669]"> silent.</span>
+              <span className="italic font-medium text-[#008A29]"> silent.</span>
             </h1>
-            <p className="mt-6 text-base sm:text-lg text-[#475569] max-w-xl mx-auto">
-              A new fleet of electric mobility, engineered in India.
+            <p className="mt-6 text-base sm:text-lg text-[#4E6038] max-w-xl mx-auto">
+              A new fleet of electric mobility, made for next generation of travel.
             </p>
           </div>
         </motion.div>
@@ -131,10 +131,10 @@ export const ScrollVideoHero = () => {
           className="absolute inset-0 flex items-center justify-center px-6"
         >
           <div className="text-center">
-            <p className="text-xs sm:text-sm uppercase tracking-[0.35em] text-[#059669] mb-4">
+            <p className="text-xs sm:text-sm uppercase tracking-[0.35em] text-[#008A29] mb-4">
               Zero emissions. Full presence.
             </p>
-            <h2 className="font-display font-bold text-[#022C22] text-4xl sm:text-6xl lg:text-7xl leading-tight">
+            <h2 className="font-display font-bold text-[#2F441A] text-4xl sm:text-6xl lg:text-7xl leading-tight">
               Built for
               <br />
               every street.
@@ -148,11 +148,11 @@ export const ScrollVideoHero = () => {
           className="absolute inset-0 flex items-end justify-center pb-24 px-6"
         >
           <div className="text-center">
-            <p className="text-xs uppercase tracking-[0.35em] text-[#475569] mb-3">
+            <p className="text-xs uppercase tracking-[0.35em] text-[#4E6038] mb-3">
               Meet the lineup
             </p>
-            <h2 className="font-display font-bold text-[#064E3B] text-3xl sm:text-5xl">
-              Six models. One promise.
+            <h2 className="font-display font-bold text-[#2F441A] text-3xl sm:text-5xl">
+              Models for a smoother tomorrow.
             </h2>
           </div>
         </motion.div>
@@ -162,7 +162,7 @@ export const ScrollVideoHero = () => {
           style={{ opacity: scrollHintOpacity }}
           className="absolute bottom-8 left-0 right-0 flex justify-center"
         >
-          <div className="flex flex-col items-center gap-1 text-[#022C22]/60">
+          <div className="flex flex-col items-center gap-1 text-[#2F441A]/60">
             <span className="text-[10px] tracking-[0.3em] uppercase">
               Scroll
             </span>
@@ -171,8 +171,8 @@ export const ScrollVideoHero = () => {
         </motion.div>
 
         {!videoReady && (
-          <div className="absolute inset-0 grid place-items-center bg-[#F8FAFC] pointer-events-none">
-            <div className="h-8 w-8 rounded-full border-2 border-emerald-900/20 border-t-[#064E3B] animate-spin" />
+          <div className="absolute inset-0 grid place-items-center bg-[#F5F5DC] pointer-events-none">
+            <div className="h-8 w-8 rounded-full border-2 border-emerald-900/20 border-t-[#2F441A] animate-spin" />
           </div>
         )}
       </div>

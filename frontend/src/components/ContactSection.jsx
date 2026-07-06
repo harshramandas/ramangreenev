@@ -85,20 +85,20 @@ export const ContactSection = () => {
     <section
       id="contact"
       data-testid="contact-section"
-      className="relative py-24 lg:py-32 bg-[#F8FAFC] overflow-hidden"
+      className="relative py-24 lg:py-32 bg-[#FBFEF6] overflow-hidden"
     >
       <div className="absolute -top-40 -right-40 w-[600px] h-[600px] rounded-full bg-emerald-200/30 blur-3xl pointer-events-none" />
       <div className="max-w-7xl mx-auto px-6 lg:px-10 relative">
         <div className="max-w-3xl mb-14">
-          <p className="text-xs uppercase tracking-[0.35em] text-[#059669] mb-4">
+          <p className="text-xs uppercase tracking-[0.35em] text-[#6C9E3E] mb-4">
             Get in touch
           </p>
-          <h2 className="font-display font-bold text-[#022C22] text-4xl sm:text-5xl lg:text-6xl leading-[1.02]">
+          <h2 className="font-display font-bold text-[#2F441A] text-4xl sm:text-5xl lg:text-6xl leading-[1.02]">
             Let&apos;s take you
             <br />
-            <span className="italic font-medium text-[#064E3B]">electric.</span>
+            <span className="italic font-medium text-[#4A6B2A]">electric.</span>
           </h2>
-          <p className="mt-5 text-[#475569] text-base sm:text-lg max-w-xl">
+          <p className="mt-5 text-[#4A6B2A] text-base sm:text-lg max-w-xl">
             Dealer inquiries, test-ride bookings, or a hello — we&apos;d love
             to hear from you.
           </p>
@@ -111,16 +111,16 @@ export const ContactSection = () => {
               href={`tel:${CONTACT.phone.replace(/\s/g, "")}`}
               data-testid="contact-phone-card"
               whileHover={{ y: -3 }}
-              className="flex items-start gap-4 bg-white rounded-2xl p-6 border border-emerald-900/5 shadow-sm hover:shadow-md transition"
+              className="flex items-start gap-4 bg-[#FBFEF6] rounded-2xl p-6 border border-[#DFF2C2] shadow-sm hover:shadow-md transition"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-[#064E3B]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#DFF2C2] text-[#4A6B2A]">
                 <Phone className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-[11px] uppercase tracking-[0.25em] text-[#475569] mb-1">
+                <p className="text-[11px] uppercase tracking-[0.25em] text-[#4A6B2A] mb-1">
                   Phone
                 </p>
-                <p className="font-display font-bold text-lg text-[#022C22]">
+                <p className="font-display font-bold text-lg text-[#2F441A]">
                   {CONTACT.phone}
                 </p>
               </div>
@@ -130,16 +130,16 @@ export const ContactSection = () => {
               href={`mailto:${CONTACT.email}`}
               data-testid="contact-email-card"
               whileHover={{ y: -3 }}
-              className="flex items-start gap-4 bg-white rounded-2xl p-6 border border-emerald-900/5 shadow-sm hover:shadow-md transition"
+              className="flex items-start gap-4 bg-[#FBFEF6] rounded-2xl p-6 border border-[#DFF2C2] shadow-sm hover:shadow-md transition"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-[#064E3B]">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#DFF2C2] text-[#4A6B2A]">
                 <Mail className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-[11px] uppercase tracking-[0.25em] text-[#475569] mb-1">
+                <p className="text-[11px] uppercase tracking-[0.25em] text-[#4A6B2A] mb-1">
                   Email
                 </p>
-                <p className="font-display font-bold text-lg text-[#022C22] break-all">
+                <p className="font-display font-bold text-lg text-[#2F441A] break-all">
                   {CONTACT.email}
                 </p>
               </div>
@@ -148,13 +148,13 @@ export const ContactSection = () => {
             <motion.div
               data-testid="contact-address-card"
               whileHover={{ y: -3 }}
-              className="flex items-start gap-4 bg-[#064E3B] text-white rounded-2xl p-6 shadow-lg"
+              className="flex items-start gap-4 bg-[#4A6B2A] text-white rounded-2xl p-6 shadow-lg"
             >
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-white">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#FBFEF6]/10 text-white">
                 <MapPin className="h-5 w-5" />
               </span>
               <div>
-                <p className="text-[11px] uppercase tracking-[0.25em] text-emerald-200 mb-1">
+                <p className="text-[11px] uppercase tracking-[0.25em] text-[#C2E48F] mb-1">
                   Address
                 </p>
                 <p className="font-display font-semibold text-base leading-relaxed">
@@ -168,11 +168,11 @@ export const ContactSection = () => {
           <form
             data-testid="contact-form"
             onSubmit={submit}
-            className="lg:col-span-3 bg-white rounded-3xl p-8 lg:p-10 border border-emerald-900/5 shadow-lg space-y-5"
+            className="lg:col-span-3 bg-[#FBFEF6] rounded-3xl p-8 lg:p-10 border border-[#DFF2C2] shadow-lg space-y-5"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div>
-                <Label htmlFor="c-name" className="text-[#022C22] mb-2 block">
+                <Label htmlFor="c-name" className="text-[#2F441A] mb-2 block">
                   Name
                 </Label>
                 <Input
@@ -182,11 +182,11 @@ export const ContactSection = () => {
                   value={form.name}
                   onChange={update("name")}
                   required
-                  className="h-12 rounded-xl border-emerald-900/10 bg-[#F8FAFC] focus-visible:ring-[#064E3B]"
+                  className="h-12 rounded-xl border-[#DFF2C2] bg-[#FBFEF6] focus-visible:ring-[#4A6B2A]"
                 />
               </div>
               <div>
-                <Label htmlFor="c-email" className="text-[#022C22] mb-2 block">
+                <Label htmlFor="c-email" className="text-[#2F441A] mb-2 block">
                   Email
                 </Label>
                 <Input
@@ -197,14 +197,14 @@ export const ContactSection = () => {
                   value={form.email}
                   onChange={update("email")}
                   required
-                  className="h-12 rounded-xl border-emerald-900/10 bg-[#F8FAFC] focus-visible:ring-[#064E3B]"
+                  className="h-12 rounded-xl border-[#DFF2C2] bg-[#FBFEF6] focus-visible:ring-[#4A6B2A]"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <div>
-                <Label htmlFor="c-phone" className="text-[#022C22] mb-2 block">
+                <Label htmlFor="c-phone" className="text-[#2F441A] mb-2 block">
                   Phone (optional)
                 </Label>
                 <Input
@@ -213,11 +213,11 @@ export const ContactSection = () => {
                   placeholder="+91"
                   value={form.phone}
                   onChange={update("phone")}
-                  className="h-12 rounded-xl border-emerald-900/10 bg-[#F8FAFC] focus-visible:ring-[#064E3B]"
+                  className="h-12 rounded-xl border-[#DFF2C2] bg-[#FBFEF6] focus-visible:ring-[#4A6B2A]"
                 />
               </div>
               <div>
-                <Label className="text-[#022C22] mb-2 block">
+                <Label className="text-[#2F441A] mb-2 block">
                   Interested model (optional)
                 </Label>
                 <Select
@@ -228,7 +228,7 @@ export const ContactSection = () => {
                 >
                   <SelectTrigger
                     data-testid="contact-model-select"
-                    className="h-12 rounded-xl border-emerald-900/10 bg-[#F8FAFC] focus:ring-[#064E3B]"
+                    className="h-12 rounded-xl border-[#DFF2C2] bg-[#FBFEF6] focus:ring-[#4A6B2A]"
                   >
                     <SelectValue placeholder="Select a model" />
                   </SelectTrigger>
@@ -244,7 +244,7 @@ export const ContactSection = () => {
             </div>
 
             <div>
-              <Label htmlFor="c-msg" className="text-[#022C22] mb-2 block">
+              <Label htmlFor="c-msg" className="text-[#2F441A] mb-2 block">
                 Message
               </Label>
               <Textarea
@@ -255,7 +255,7 @@ export const ContactSection = () => {
                 onChange={update("message")}
                 required
                 rows={5}
-                className="rounded-xl border-emerald-900/10 bg-[#F8FAFC] focus-visible:ring-[#064E3B]"
+                className="rounded-xl border-[#DFF2C2] bg-[#FBFEF6] focus-visible:ring-[#4A6B2A]"
               />
             </div>
 
@@ -263,7 +263,7 @@ export const ContactSection = () => {
               type="submit"
               data-testid="contact-submit-button"
               disabled={loading}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#064E3B] text-white font-semibold px-8 py-4 hover:bg-[#043428] transition-all hover:scale-[1.02] disabled:opacity-60 disabled:cursor-not-allowed"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#4A6B2A] text-white font-semibold px-8 py-4 hover:bg-[#2F441A] transition-all hover:scale-[1.02] disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {loading ? (
                 <>

@@ -60,7 +60,7 @@ export const MODELS = [
 ];
 
 export const HERO_VIDEOS = [
-  "https://ramangreenev.s3.ap-south-1.amazonaws.com/hero/try_again_but_don_t_add_any_te.mp4",
+  "https://ramangreenev.s3.ap-south-1.amazonaws.com/hero/hero1.mp4",
   "https://ramangreenev.s3.ap-south-1.amazonaws.com/hero/remove_all_background_and_crea.mp4",
 ];
 
